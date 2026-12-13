@@ -1,0 +1,11 @@
+[
+  {
+    "insert": [
+      {
+        "id": "@deepoex/desktop:bridge",
+        "name": "@deepoex/desktop",
+        "config": {}
+      }
+    ]
+  }
+]

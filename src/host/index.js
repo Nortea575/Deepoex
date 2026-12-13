@@ -1,0 +1,146 @@
+import { readMagpieQuota } from './quota.host.js';
+import { prepareDelete } from './delete.host.js';
+import { createHash } from 'node:crypto';
+import { lstat, readFile, realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { createRules } from './rules.js';
+
+export const inject = ['connection', 'webServer', 'workspaceRegistry'];
+const channel = '/deepoex-v1';
+const windows = process.platform === 'win32';
+
+function home(variable, fallback) {
+  const root = process.env[variable]?.trim() || fallback;
+  return path.resolve(root.replace(/^~(?=$|[\\/])/, () => homedir()));
+}
+
+function pathKey(value) {
+  const normalized = path.normalize(value).replace(/[\\/]$/, '');
+  return windows ? normalized.replace(/^\\\\\?\\/, '').toLowerCase() : normalized;
+}
+
+async function projects(file) {
+  let text;
+  try {
+    if (!(await lstat(file)).isFile()) throw new Error('fileType', { cause: file });
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('noState', { cause: file });
+    throw error;
+  }
+  let state;
+  try {
+    state = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    // JSON parse errors may quote unrelated private data from the desktop state.
+    throw new Error('badState', { cause: file });
+  }
+  const local = state?.['local-projects'];
+  const order = state?.['project-order'] ?? [];
+  if (!local || typeof local !== 'object' || Array.isArray(local) || !Array.isArray(order)) {
+    throw new Error('badState', { cause: file });
+  }
+  const roots = [];
+  for (const id of new Set([...order, ...Object.keys(local)])) {
+    if (typeof id !== 'string' || !Object.hasOwn(local, id)) continue;
+    const project = local[id];
+    if (!Array.isArray(project?.rootPaths)) throw new Error('badState', { cause: file });
+    for (const root of project.rootPaths) {
+      if (typeof root !== 'string' || !root.trim()) throw new Error('badState', { cause: file });
+      const name = typeof project.name === 'string' ? project.name.trim() : '';
+      roots.push({ path: root, name: name || path.basename(root) || root });
+    }
+  }
+  return roots;
+}
+
+async function checkRoot(root) {
+  const value = root.path;
+  const localPath = windows ? /^(?:\\\\\?\\)?[a-z]:[\\/]/i.test(value) : path.isAbsolute(value);
+  if (!localPath || value.includes('\0')) return { ...root, reason: 'notLocal' };
+  try {
+    const canonical = await realpath(value);
+    if (!(await stat(canonical)).isDirectory()) return { ...root, reason: 'notFolder' };
+    return { ...root, canonical };
+  } catch (error) {
+    const reason = ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'notFound' : 'inaccessible';
+    return { ...root, reason, detail: error.code };
+  }
+}
+
+async function workspaces(file, registry, selection, signal) {
+  const roots = await projects(file);
+  const rows = [];
+  const seen = new Set();
+  const registered = new Set(registry.list().map(workspace => pathKey(workspace.path)));
+  for (const root of await Promise.all(roots.map(checkRoot))) {
+    const key = pathKey(root.canonical ?? root.path);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const id = createHash('sha256').update(key).digest('hex');
+    const status = root.reason ? 'invalid' : registered.has(key) ? 'synced' : 'pending';
+    rows.push({ ...root, id, status });
+  }
+  let added = 0, failed = 0;
+  if (selection) {
+    // The registry prepends. Reverse just the creates, not the displayed Codex order.
+    for (const row of [...rows].reverse()) {
+      if (row.status !== 'pending' || !selection.has(row.id)) continue;
+      signal.throwIfAborted();
+      try {
+        await registry.create(row.canonical, row.name);
+        row.status = 'synced';
+        added++;
+      } catch (error) {
+        row.failure = error.message;
+        failed++;
+      }
+    }
+  }
+  return { file, rows, scannedAt: Date.now(), duplicates: roots.length - rows.length,
+    added, failed, skipped: selection ? selection.size - added - failed : 0 };
+}
+
+export function apply(ctx) {
+  const codex = home('CODEX_HOME', '~/.codex');
+  const dsh = home('DSH_HOME', '~/.dsh');
+  const stateFile = path.join(codex, '.codex-global-state.json');
+  const rules = createRules(path.join(codex, 'AGENTS.md'), path.join(dsh, 'AGENTS.md'));
+  const lifetime = new AbortController();
+  ctx.effect(() => () => lifetime.abort());
+
+  async function execute(action, input, signal) {
+    switch (action) {
+      case 'quota': return readMagpieQuota();
+      case 'prepareDelete': return prepareDelete(ctx, input, signal);
+      case 'scan': return workspaces(stateFile, ctx.workspaceRegistry, null, signal);
+      case 'register': {
+        if (!Array.isArray(input?.ids) || !input.ids.length ||
+            !input.ids.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id))) {
+          throw new Error('badSelection');
+        }
+        // Never take a directory from the browser. Re-read and re-check the project set.
+        return workspaces(stateFile, ctx.workspaceRegistry, new Set(input.ids), signal);
+      }
+      case 'compare': return rules.compare();
+      case 'preview': return rules.preview(input);
+      case 'confirm': return rules.confirm(input, signal);
+      default: throw new Error('badSelection');
+    }
+  }
+
+  // Connection owns the authenticated channel and disposes it with this plugin's fiber.
+  ctx.connection.rpc.handle(channel, async (action, input, request, peer) => {
+    try {
+      if (peer.principal.kind !== 'owner') throw new Error('ownerOnly');
+      const signal = AbortSignal.any([lifetime.signal, request, peer.signal]);
+      signal.throwIfAborted();
+      return { ok: true, value: await execute(action, input, signal) };
+    } catch (error) {
+      const code = error.code ? 'ioError' : error.message;
+      const message = error.code ? error.message : error.cause ?? '';
+      return { ok: false, error: { code, message, details: {} } };
+    }
+  });
+}

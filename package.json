@@ -1,0 +1,15 @@
+{
+  "name": "deepoex-source",
+  "private": true,
+  "type": "module",
+  "description": "Deepoex for DeepSeek Harness Desktop",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "npm run build && npm test",
+    "release": "npm run check && node scripts/release.mjs"
+  }
+}

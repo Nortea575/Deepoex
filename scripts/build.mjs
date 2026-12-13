@@ -1,0 +1,42 @@
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const root = resolve(import.meta.dirname, '..');
+const out = join(root, 'dist');
+const read = file => readFile(join(root, file), 'utf8');
+const manifest = JSON.parse(await read('bundle/package.json'));
+const patch = JSON.parse(await read('bundle/cordis.patch.yml'));
+assert.equal(patch[0].insert[0].name, manifest.name);
+
+// DSH loads one client factory; keep its React binding shared by all features.
+const base = await read('src/client/client.base.js');
+const parts = await Promise.all(['controls', 'edit', 'delete', 'quota'].map(
+  name => read(`src/client/${name}.client.js`),
+));
+const marker = '    /* features */';
+assert.equal(base.split(marker).length, 2, 'Expected a single feature insertion point');
+const client = base.replace(marker, () => parts.join('\n'));
+assert.ok(client.includes(`id: '${manifest.name}'`));
+for (const slot of ['sidebar.footer.action', 'conversation.chat.user-actions', 'sidebar.workspaces.session.menu.item', 'sidebar.panellist']) {
+  assert.ok(client.includes(slot), `Missing slot: ${slot}`);
+}
+
+const files = ['package.json', ...manifest.files.flatMap(name =>
+  name === 'locale/*.json' ? ['locale/en.json', 'locale/zh.json'] : [name],
+)];
+await mkdir(join(out, 'locale'), { recursive: true });
+// Refuse to ship stale files; never delete user files from an existing directory.
+const present = await readdir(out, { recursive: true });
+const extra = present.map(p => p.replaceAll('\\', '/')).filter(p => p !== 'locale' && !files.includes(p));
+assert.deepEqual(extra, [], 'Unexpected files in dist; move them out before building');
+for (const file of files) {
+  const target = join(out, file);
+  const folder = file.endsWith('.js') ? 'src/host' : 'bundle';
+  const data = file === 'client.js' ? client : await read(`${folder}/${file}`);
+  if (file.startsWith('locale/')) assert.equal(JSON.parse(data).meta.title, 'Deepoex');
+  await writeFile(target, data);
+  if (file.endsWith('.js')) execFileSync(process.execPath, ['--check', target], { stdio: 'inherit' });
+}
+console.log(`Deepoex ${manifest.version}: ${files.length} files in dist/`);

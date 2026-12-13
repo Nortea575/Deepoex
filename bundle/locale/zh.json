@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Deepoex",
+    "description": "从侧栏手动同步 Codex 工作区与全局规则。左下角读取 Magpie 额度缓存。纯文本消息可编辑后在新分支重发；会话菜单可确认退出后永久删除（Windows 默认 JSONL 存储，需本机 Node.js，每次退出一条）。"
+  }
+}
