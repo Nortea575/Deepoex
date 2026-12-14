@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { mkdirSync, mkdtempSync, realpathSync, readFileSync, writeFileSync, existsSync, rmSync, linkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, readFileSync, writeFileSync, existsSync, rmSync, linkSync, lstatSync } from 'node:fs';
 import vm from 'node:vm';
 import { prepareDelete, createDeletePlan, executeOffline } from '../src/host/delete.host.js';
 
@@ -80,7 +80,12 @@ test('native row, cancel and explicit confirmation only', async () => {
   assert.equal(calls[0][1], 'prepareDelete'); assert.equal(calls[0][2].sessionId, id);
   assert.equal(dialog().children[3].children[0], 'queued');
 });
-test('real detached Node acknowledges a command, never deletes while host lives', { timeout: 12000, skip: process.platform !== 'win32' || !existsSync(join(process.env.ProgramFiles, 'nodejs', 'node.exe')) }, async t => {
+const nodePath = process.platform === 'win32' && join(process.env.ProgramFiles, 'nodejs', 'node.exe');
+const workerAvailable = nodePath && existsSync(nodePath) && realpathSync.native(nodePath) === nodePath
+  && lstatSync(nodePath).nlink === 1;
+test('real detached Node acknowledges a command, never deletes while host lives', {
+  timeout: 12000, skip: workerAvailable ? false : 'No standalone Windows Node installation at the default path',
+}, async t => {
   const { ctx, rows } = fake(t);
   const events = channel('child_process');
   let worker;
