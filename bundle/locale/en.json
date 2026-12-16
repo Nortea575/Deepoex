@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Deepoex",
-    "description": "Sync Codex workspaces and global rules. View cached Magpie quotas in the sidebar footer. Edit or retry text prompts in a new branch. Confirm permanent session deletion on exit (Windows, default JSONL storage, local Node.js, one per exit)."
+    "description": "Sync Codex workspaces, manage project AGENTS.md files, and preview global rule changes before writing. Ignore invalid folders and restore them later. View Magpie quotas, edit and resend messages, or permanently delete local sessions one at a time or in batches."
   }
 }

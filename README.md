@@ -12,13 +12,13 @@
 
 Deepoex 是一款非官方的 Windows 桌面插件。它读取 Codex 桌面端的项目列表，在 DeepSeek Harness（DSH）中登记你选中的路径。**不复制源码，不导入 Codex 对话，也不会自动覆盖规则。**
 
-除同步外，插件还支持在新分支中编辑并重发消息、退出后删除本地会话，以及查看 Magpie 额度快照。
+插件还可管理 DSH 工作区内的项目 `AGENTS.md`，忽略并恢复失效的 Codex 目录；也支持在新分支中编辑并重发消息、单条或批量永久删除本地会话，以及查看 Magpie 额度快照。
 
 ## 安装
 
-适用于 **Windows · DeepSeek Harness Desktop `0.3.0-rc.1`**。插件依赖该版本的界面接口和会话存储格式。
+适用于 **Windows · DeepSeek Harness Desktop `0.3.0-rc.2`**。插件依赖该版本的界面接口和会话存储格式。
 
-1. 从 [Releases](https://github.com/Nortea575/Deepoex/releases) 下载 `Deepoex-v1.1.2.zip`。如果还没有发布包，或下载的是 `Source code`，请按[源码构建步骤](#从源码构建)生成插件。
+1. 从 [Releases](https://github.com/Nortea575/Deepoex/releases) 下载 `Deepoex-v1.4.0.zip`。如果还没有发布包，或下载的是 `Source code`，请按[源码构建步骤](#从源码构建)生成插件。
 2. 将 ZIP 解压到准备长期保留的目录。打开该目录，应直接看到 `package.json`、`cordis.patch.yml` 和 `client.js`。
 3. 在 DSH 中打开 **插件 → 添加插件**，选择解压目录并启用 **Deepoex**。如提示重启，请按提示操作。
 4. 在左侧栏打开 **Deepoex → 工作区同步 → 扫描本机项目**。这一步只展示扫描结果，不会添加工作区。
@@ -31,7 +31,7 @@ Deepoex 是一款非官方的 Windows 桌面插件。它读取 Codex 桌面端�
 把 ZIP 和同版本的 `.zip.sha256` 文件放在同一目录，进入该目录后运行：
 
 ```powershell
-$zip = 'Deepoex-v1.1.2.zip'
+$zip = 'Deepoex-v1.4.0.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw) -split "\s+")[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw '校验失败，请重新下载' }
 'SHA-256 校验通过'
@@ -60,6 +60,16 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { thr
 
 预览不会写入文件。确认前若任一文件发生变化，请重新对比。完整覆盖会替换 DSH 专属规则和换行格式，请先保留仍需使用的内容。仅支持单份不超过 1 MiB 的 UTF-8 文本；差异过大时会拒绝比较。
 
+### 管理项目 AGENTS.md
+
+打开 **项目 AGENTS.md**，选择一个 DSH 已登记且目录可用的工作区。面板读取并编辑该工作区目录中的 `AGENTS.md`；文件不存在时可以创建。点击 **预览修改** 检查完整写入内容，再确认保存。确认前不会更改文件；如果工作区或文件在预览后发生变化，需要重新读取并预览。
+
+只支持普通 UTF-8 文本文件，拒绝符号链接、NUL 字符和超过 1 MiB 的文件或内容。此功能修改的是所选工作区内的文件，仍由 DSH 按项目目录规则加载。
+
+### 忽略失效的 Codex 目录
+
+扫描后，失效目录旁可以选择 **忽略**。忽略项会从待同步列表中隐藏，并显示在已忽略列表；之后可以选择 **取消忽略** 恢复。忽略记录保存在 DSH 用户目录 `DSH_HOME/deepoex-ignored-workspaces.json`（默认 `~/.dsh/deepoex-ignored-workspaces.json`），包含被忽略的目录路径，不会改写 Codex 文件。
+
 ### 编辑已发送的消息
 
 将鼠标移到自己发出的纯文本消息上，选择 **编辑并重新生成** 或 **重新生成**，确认后在新分支发送。新分支保留这条消息之前的上下文，不包含原消息和之后的回复。原会话仍可打开。
@@ -72,12 +82,23 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { thr
 > 永久删除不可撤销。若只想从列表中隐藏会话，请使用 DSH 的归档功能。
 
 1. 在会话行打开 **… → 永久删除**，核对标题和会话 ID。
-2. 确认后，若提示「已排队」，请在 **30 分钟内完全退出 DSH，包括托盘进程**。每次退出只能排队一条。
-3. 等待约 15 秒后重新打开 DSH，核对结果。排队不代表已经删除。
+2. 点击 **确认删除** 后立即执行。删除不可撤销。
 
-自动清理需要 Windows 默认安装位置的 Node.js。若弹窗只显示 PowerShell 命令，请在完全退出 DSH 后按提示执行。仅支持默认 JSONL 日志、JSON 存储和内存搜索。活动会话、受保护的关联会话、计划任务或日志变化都可能阻止清理。
+仅支持默认 JSONL 日志、JSON 存储和内存搜索。已归档会话、子会话和带计划任务的会话也可以删除；每条会话单独校验和执行。
 
-清理范围包括目标会话的本机日志、投影缓存及其备份、工作区列表中的关联记录。项目文件、共享附件、其他会话和自行导出的副本不受影响。排队后如果会话目录列表变化，或目标日志的文件标识、大小、修改时间发生变化，清理会取消。
+清理范围包括目标会话的本机日志、投影缓存及其备份、工作区列表中的关联记录。项目文件、共享附件、其他会话和自行导出的副本不受影响。
+
+### 批量删除会话
+
+> [!WARNING]
+> 批量删除同样不可撤销。请先核对所选会话的数量和标题。
+
+1. 悬停会话行，点击行尾的 **选择** 按钮（触屏可用 **… → 选择以批量删除**），可跨工作区继续选择；归档会话也可以选择。
+2. 底部会出现「已选会话 N」操作条。点击 **删除…** 核对标题和数量，再点击 **确认删除**。
+3. 删除按列表顺序逐条执行，过程中显示进度；单条失败不会回滚已成功的删除。
+4. 完成后显示成功、失败和仍驻留内存的数量。失败项保持选中，关闭对话框后可重试；成功项从选择中移除。
+
+选择状态只保存在当前页面内，刷新页面或重新打开 DSH 后会清空。仍在运行的会话删除后，列表项可能保留到 Harness 重启。
 
 ### 查看 Magpie 额度
 
@@ -90,8 +111,9 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { thr
 | 数据 | 访问范围 |
 | --- | --- |
 | Codex 用户目录 | 从 `CODEX_HOME`（默认 `~/.codex`）读取 `.codex-global-state.json` 和 `AGENTS.md`，不写入 Codex |
-| DSH 用户目录 | 经确认后写入 `DSH_HOME`（默认 `~/.dsh`）下的 `AGENTS.md`；退出后清理仅针对确认的会话 |
-| DSH 服务 | 工作区通过注册接口添加；同步、额度和清理请求限制为所有者。重发的内容交给 DSH 配置的模型服务 |
+| DSH 用户目录 | 全局规则经预览确认后写入 `DSH_HOME/AGENTS.md`；忽略的 Codex 路径写入 `DSH_HOME/deepoex-ignored-workspaces.json` |
+| DSH 工作区 | 读取已登记工作区列表；仅经预览确认后写入所选工作区的 `AGENTS.md`。不接收客户端任意路径，不删除工作区 |
+| DSH 服务 | 所有 Deepoex RPC 限制为所有者。单条或批量删除只针对确认的会话；重发的内容交给 DSH 配置的模型服务 |
 
 ## 从源码构建
 

@@ -1,10 +1,11 @@
 import { readMagpieQuota } from './quota.host.js';
-import { prepareDelete } from './delete.host.js';
+import { deleteSession } from './delete.host.js';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { createRules } from './rules.js';
+import { createFileEditor, createRules } from './rules.js';
+import { createIgnoreStore } from './ignore-store.js';
 
 export const inject = ['connection', 'webServer', 'workspaceRegistry'];
 const channel = '/deepoex-v1';
@@ -69,9 +70,9 @@ async function checkRoot(root) {
   }
 }
 
-async function workspaces(file, registry, selection, signal) {
+async function workspaces(file, registry, selection, signal, ignoredStore) {
   const roots = await projects(file);
-  const rows = [];
+  const allRows = [];
   const seen = new Set();
   const registered = new Set(registry.list().map(workspace => pathKey(workspace.path)));
   for (const root of await Promise.all(roots.map(checkRoot))) {
@@ -80,13 +81,15 @@ async function workspaces(file, registry, selection, signal) {
     seen.add(key);
     const id = createHash('sha256').update(key).digest('hex');
     const status = root.reason ? 'invalid' : registered.has(key) ? 'synced' : 'pending';
-    rows.push({ ...root, id, status });
+    allRows.push({ ...root, id, status });
   }
+  const ignored = await ignoredStore.list();
+  const ignoredIds = new Set(ignored.map(row => row.id));
   let added = 0, failed = 0;
   if (selection) {
     // The registry prepends. Reverse just the creates, not the displayed Codex order.
-    for (const row of [...rows].reverse()) {
-      if (row.status !== 'pending' || !selection.has(row.id)) continue;
+    for (const row of [...allRows].reverse()) {
+      if (row.status !== 'pending' || ignoredIds.has(row.id) || !selection.has(row.id)) continue;
       signal.throwIfAborted();
       try {
         await registry.create(row.canonical, row.name);
@@ -98,8 +101,8 @@ async function workspaces(file, registry, selection, signal) {
       }
     }
   }
-  return { file, rows, scannedAt: Date.now(), duplicates: roots.length - rows.length,
-    added, failed, skipped: selection ? selection.size - added - failed : 0 };
+  return { file, rows: allRows.filter(row => !ignoredIds.has(row.id)), ignored, scannedAt: Date.now(),
+    duplicates: roots.length - allRows.length, added, failed, skipped: selection ? selection.size - added - failed : 0 };
 }
 
 export function apply(ctx) {
@@ -107,22 +110,58 @@ export function apply(ctx) {
   const dsh = home('DSH_HOME', '~/.dsh');
   const stateFile = path.join(codex, '.codex-global-state.json');
   const rules = createRules(path.join(codex, 'AGENTS.md'), path.join(dsh, 'AGENTS.md'));
+  const ignoredStore = createIgnoreStore(path.join(dsh, 'deepoex-ignored-workspaces.json'), pathKey);
+  const projectEditor = createFileEditor(async id => {
+    if (typeof id !== 'string' || !id || id.length > 256) throw new Error('badWorkspace');
+    const workspace = ctx.workspaceRegistry.get(id);
+    if (!workspace) throw new Error('badWorkspace');
+    const root = await realpath(workspace.path);
+    if (!(await stat(root)).isDirectory()) throw new Error('workspaceUnavailable');
+    return {
+      workspace: { id: workspace.id, title: workspace.title, path: root },
+      file: path.join(root, 'AGENTS.md'),
+      workspaceVersion: createHash('sha256').update(JSON.stringify([
+        workspace.id, workspace.path, root, workspace.title, workspace.updatedAt,
+      ])).digest('hex'),
+    };
+  });
   const lifetime = new AbortController();
   ctx.effect(() => () => lifetime.abort());
 
   async function execute(action, input, signal) {
     switch (action) {
       case 'quota': return readMagpieQuota();
-      case 'prepareDelete': return prepareDelete(ctx, input, signal);
-      case 'scan': return workspaces(stateFile, ctx.workspaceRegistry, null, signal);
+      case 'deleteSession': return deleteSession(ctx, input, signal);
+      case 'scan': return workspaces(stateFile, ctx.workspaceRegistry, null, signal, ignoredStore);
       case 'register': {
         if (!Array.isArray(input?.ids) || !input.ids.length ||
             !input.ids.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id))) {
           throw new Error('badSelection');
         }
         // Never take a directory from the browser. Re-read and re-check the project set.
-        return workspaces(stateFile, ctx.workspaceRegistry, new Set(input.ids), signal);
+        return workspaces(stateFile, ctx.workspaceRegistry, new Set(input.ids), signal, ignoredStore);
       }
+      case 'ignoreInvalid':
+      case 'restoreIgnored': {
+        if (typeof input?.id !== 'string' || !/^[a-f0-9]{64}$/.test(input.id)) throw new Error('badSelection');
+        if (action === 'ignoreInvalid') {
+          const scan = await workspaces(stateFile, ctx.workspaceRegistry, null, signal, ignoredStore);
+          const row = scan.rows.find(item => item.id === input.id && item.status === 'invalid');
+          if (!row) throw new Error('badSelection');
+          await ignoredStore.add({ id: row.id, path: row.path, name: row.name });
+        } else {
+          if (!(await ignoredStore.list()).some(row => row.id === input.id)) throw new Error('badSelection');
+          await ignoredStore.remove(input.id);
+        }
+        return workspaces(stateFile, ctx.workspaceRegistry, null, signal, ignoredStore);
+      }
+      case 'workspaceList':
+        return Promise.all(ctx.workspaceRegistry.list().map(async workspace => ({
+          id: workspace.id, title: workspace.title, path: workspace.path, status: await workspace.status(),
+        })));
+      case 'workspaceRead': return projectEditor.read(input?.id);
+      case 'workspacePreview': return projectEditor.preview(input);
+      case 'workspaceConfirm': return projectEditor.confirm(input, signal);
       case 'compare': return rules.compare();
       case 'preview': return rules.preview(input);
       case 'confirm': return rules.confirm(input, signal);

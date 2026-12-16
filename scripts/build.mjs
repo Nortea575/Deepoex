@@ -12,7 +12,7 @@ assert.equal(patch[0].insert[0].name, manifest.name);
 
 // DSH loads one client factory; keep its React binding shared by all features.
 const base = await read('src/client/client.base.js');
-const parts = await Promise.all(['controls', 'edit', 'delete', 'quota'].map(
+const parts = await Promise.all(['controls', 'edit', 'delete', 'batch-delete', 'quota'].map(
   name => read(`src/client/${name}.client.js`),
 ));
 const marker = '    /* features */';

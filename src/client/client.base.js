@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
     const channel = '/deepoex-v1';
     const zh = {
       title: 'Deepoex', nav: 'Deepoex', back: '返回会话',
-      work: '工作区同步', rules: '全局 AGENTS.md 对比',
+      work: '工作区同步', rules: '全局 AGENTS.md 对比', projectRules: '项目 AGENTS.md',
       welcome: '从 Codex 导入工作区', intro: '扫描本机 Codex 桌面端的项目清单，按目录去重并与 DSH 工作区核对。',
       scope: '仅注册已有目录，不创建或迁移会话，不复制项目文件。',
       scan: '扫描本机项目', rescan: '重新扫描', scanned: '扫描于 {time}',
@@ -16,6 +16,14 @@ window.__ModuleLoader__.load({
       selectAll: '全选待同步目录', select: '选择 {path}', total: '{count} 个目录',
       dedup: '合并了 {count} 条重复路径', all: '全部同步', picked: '同步所选',
       emptyProjects: 'Codex 桌面端尚未记录项目目录。', noPending: '没有待同步的有效目录。',
+      ignored: '已忽略', ignore: '忽略', restore: '取消忽略', ignoredEmpty: '没有已忽略目录。',
+      ignoreSaved: '目录已加入忽略列表。', restoreSaved: '目录已恢复到扫描列表。',
+      workspaceScan: '读取 DSH 工作区', workspaceReload: '刷新工作区', selectWorkspace: '管理此项目',
+      workspaceEmpty: 'DSH 中还没有工作区。', workspaceMissing: '目录已失效', projectFile: '项目 AGENTS.md',
+      projectEditorHelp: '仅编辑所选 DSH 工作区目录中的 AGENTS.md。确认前不会写入。',
+      projectPreview: '预览修改', projectCancel: '返回编辑', projectConfirm: '确认写入',
+      projectSaved: '项目 AGENTS.md 已保存。', projectCreate: '文件尚未创建，确认后将新建。',
+      projectCurrent: '当前文件', projectPlanned: '确认后内容', projectEmpty: '暂无内容',
       registered: '已注册 {count} 个工作区。', failed: '{count} 个注册失败，原因见对应目录。',
       skipped: '已跳过 {count} 个已注册、已失效或已移除的目录。',
       compare: '对比全局规则', refresh: '重新对比', same: '两份文件内容一致', different: '内容有差异',
@@ -35,17 +43,21 @@ window.__ModuleLoader__.load({
       success: '已更新 DSH 全局规则，未修改 Codex。',
       busy_scan: '正在核对项目目录…', busy_register: '正在注册工作区…', busy_compare: '正在对比全局规则…',
       busy_preview: '正在生成写入预览…', busy_confirm: '正在写入 DSH 全局规则…',
+      busy_workspaceList: '正在读取 DSH 工作区…', busy_workspaceRead: '正在读取项目规则…',
+      busy_workspacePreview: '正在生成项目规则预览…', busy_workspaceConfirm: '正在写入项目规则…',
+      busy_ignoreInvalid: '正在保存忽略目录…', busy_restoreIgnored: '正在恢复目录…',
       ownerOnly: '仅 DSH 所有者可使用此功能。', noState: '找不到 Codex 桌面项目清单。',
-      badState: '无法解析 Codex 的项目清单，请检查桌面端状态文件后重试。',
+      badState: '无法解析 Codex 的项目清单，请检查桌面端状态文件后重试。', badIgnoreStore: 'Deepoex 忽略目录记录损坏，请保留文件并检查 DSH 用户目录。',
+      badWorkspace: 'DSH 工作区已不存在，请刷新列表。', workspaceUnavailable: '工作区目录不可用。',
       fileType: '需要普通文件，不支持目录或符号链接。', badText: '规则文件不是有效的 UTF-8 文本。',
       tooLarge: '规则文件或差异范围过大，无法安全逐行显示。', badSelection: '选择无效，请重新核对后再试。',
-      changed: '文件已变化。请重新对比，再预览并确认。', expired: '预览已失效，请重新预览。',
-      noChanges: '所选内容未产生变化。', inProgress: '其他窗口正在写入，请稍后重新对比。',
+      changed: '文件或工作区已变化。请重新读取或对比，再预览并确认。', expired: '预览已失效，请重新预览。',
+      noChanges: '所选内容未产生变化。', inProgress: '其他窗口正在写入，请稍后重新读取并重试。',
       ioError: '无法完成本地文件操作。', connectionError: '与 DSH 的连接异常，请重新核对当前状态。',
     };
     const en = {
       title: 'Deepoex', nav: 'Deepoex', back: 'Back to chat',
-      work: 'Workspaces', rules: 'Global AGENTS.md',
+      work: 'Workspaces', rules: 'Global AGENTS.md', projectRules: 'Project AGENTS.md',
       welcome: 'Import Codex workspaces', intro: 'Check the local Codex desktop project list against DSH workspaces, counting each folder once.',
       scope: 'Only existing folders are registered. No files are copied or sessions created or moved.',
       scan: 'Scan local projects', rescan: 'Scan again', scanned: 'Scanned {time}',
@@ -54,6 +66,14 @@ window.__ModuleLoader__.load({
       selectAll: 'Select all pending folders', select: 'Select {path}', total: '{count} folders',
       dedup: 'Merged {count} duplicate paths', all: 'Sync all', picked: 'Sync selected',
       emptyProjects: 'Codex desktop has no project folders.', noPending: 'No valid folders left to sync.',
+      ignored: 'Ignored', ignore: 'Ignore', restore: 'Restore', ignoredEmpty: 'No ignored folders.',
+      ignoreSaved: 'Folder added to the ignored list.', restoreSaved: 'Folder restored to the scan list.',
+      workspaceScan: 'Load DSH workspaces', workspaceReload: 'Refresh workspaces', selectWorkspace: 'Manage project',
+      workspaceEmpty: 'There are no DSH workspaces yet.', workspaceMissing: 'Directory unavailable', projectFile: 'Project AGENTS.md',
+      projectEditorHelp: 'Edits AGENTS.md inside the selected DSH workspace. Nothing is written before confirmation.',
+      projectPreview: 'Preview changes', projectCancel: 'Back to editing', projectConfirm: 'Confirm write',
+      projectSaved: 'Project AGENTS.md saved.', projectCreate: 'The file does not exist yet. Confirm to create it.',
+      projectCurrent: 'Current file', projectPlanned: 'After confirmation', projectEmpty: 'No content',
       registered: 'Registered {count} workspaces.', failed: 'Failed: {count}. See each folder for details.',
       skipped: 'Skipped {count} registered, invalid or removed folders.',
       compare: 'Compare global rules', refresh: 'Compare again', same: 'Files are identical', different: 'Differences found',
@@ -74,11 +94,12 @@ window.__ModuleLoader__.load({
       busy_scan: 'Checking project folders…', busy_register: 'Registering workspaces…', busy_compare: 'Comparing global rules…',
       busy_preview: 'Preparing preview…', busy_confirm: 'Writing global DSH rules…',
       ownerOnly: 'Only the DSH owner can use this feature.', noState: 'Codex desktop project list not found.',
-      badState: 'Could not read the project list. Check the Codex desktop state file and try again.',
+      badState: 'Could not read the project list. Check the Codex desktop state file and try again.', badIgnoreStore: 'The Deepoex ignored-folder record is invalid. Check the DSH home folder and preserve the file.',
+      badWorkspace: 'The DSH workspace no longer exists. Refresh the list.', workspaceUnavailable: 'The workspace directory is unavailable.',
       fileType: 'Expected a regular file, not a folder or a symbolic link.', badText: 'Rules must be valid UTF-8 text.',
       tooLarge: 'The file or changed section is too large for a safe line-by-line preview.', badSelection: 'Invalid selection. Review the changes again.',
-      changed: 'A file changed. Compare again and review a new preview.', expired: 'This preview expired. Preview again.',
-      noChanges: 'The selection would not change the file.', inProgress: 'Another window is writing. Compare again shortly.',
+      changed: 'A file or workspace changed. Reload or compare again, then preview and confirm.', expired: 'This preview expired. Preview again.',
+      noChanges: 'The selection would not change the file.', inProgress: 'Another window is writing. Reload and try again shortly.',
       ioError: 'Could not complete the local file operation.', connectionError: 'DSH connection error. Check the current state again.',
     };
 
@@ -113,13 +134,15 @@ window.__ModuleLoader__.load({
         button(t('scan'), () => run('scan'), !!busy, 'cb-primary', 'scan'));
 
       const pending = scan.rows.filter(r => r.status === 'pending').map(r => r.id);
+      const total = scan.rows.length + scan.ignored.length;
       const submit = ids => run('register', { ids });
       return h(React.Fragment, null,
         h('div', { className: 'cb-bar' },
           h('div', { className: 'cb-counts' },
-            h('strong', null, t('total', { count: scan.rows.length })),
+            h('strong', null, t('total', { count: total })),
             ['pending', 'synced', 'invalid'].map(status => h('span', { key: status, className: `cb-stat cb-${status}` },
-              t(status), ' ', scan.rows.filter(row => row.status === status).length))),
+              t(status), ' ', scan.rows.filter(row => row.status === status).length)),
+            h('span', { className: 'cb-stat cb-ignored' }, t('ignored'), ' ', scan.ignored.length)),
           button(t('rescan'), () => run('scan'), !!busy, '', 'refresh')),
         h('div', { className: 'cb-sheet', key: scan.scannedAt, tabIndex: 0, role: 'region', 'aria-label': t('project') },
           h('label', { className: 'cb-project cb-head' },
@@ -128,8 +151,8 @@ window.__ModuleLoader__.load({
               ref: el => { if (el) el.indeterminate = !!selected.length && selected.length < pending.length; },
               onChange: e => patch({ selected: e.target.checked ? pending : [] }) }),
             h('span', null, t('project')), h('span', null, t('status'))),
-          !scan.rows.length && h('p', { className: 'cb-blank' }, t('emptyProjects')),
-          scan.rows.map(row => h('label', { key: row.id, className: 'cb-project', 'data-checked': selected.includes(row.id),
+          !scan.rows.length && !scan.ignored.length && h('p', { className: 'cb-blank' }, t('emptyProjects')),
+          scan.rows.map(row => h('div', { key: row.id, className: 'cb-project', 'data-checked': selected.includes(row.id),
             'data-pick': row.status === 'pending' },
             h('input', { type: 'checkbox', disabled: !!busy || row.status !== 'pending',
               'aria-label': t('select', { path: row.path }), checked: selected.includes(row.id),
@@ -139,7 +162,16 @@ window.__ModuleLoader__.load({
               row.canonical && row.canonical !== row.path && h('code', null, '→ ', row.canonical),
               row.reason && h('small', { className: 'cb-warn' }, t(row.reason), row.detail && ` · ${row.detail}`),
               row.failure && h('small', { className: 'cb-error' }, row.failure)),
-            h('span', { className: `cb-stat cb-${row.status}` }, t(row.status))))),
+            h('span', { className: `cb-stat cb-${row.status}` }, t(row.status)),
+            row.status === 'invalid' && button(t('ignore'), () => run('ignoreInvalid', { id: row.id }), !!busy))),
+          scan.ignored.length > 0 ? h(React.Fragment, null,
+            h('div', { className: 'cb-project cb-head cb-ignored-head' }, h('span'), h('span', null, t('ignored')),
+              h('span', null, t('status')), h('span')),
+            scan.ignored.map(row => h('div', { key: row.id, className: 'cb-project cb-ignored-row' },
+              h('span', null), h('span', { className: 'cb-project-info' }, h('strong', null, row.name), h('code', null, row.path)),
+              h('span', { className: 'cb-stat cb-ignored' }, t('ignored')),
+              button(t('restore'), () => run('restoreIgnored', { id: row.id }), !!busy)))) :
+            h('p', { className: 'cb-blank cb-ignored-empty' }, t('ignoredEmpty'))),
         h('div', { className: 'cb-meta cb-source' }, h('code', null, scan.file),
           h('span', null, t('scanned', { time: stamp(scan.scannedAt) }),
             scan.duplicates > 0 && ' · ' + t('dedup', { count: scan.duplicates }))),
@@ -228,6 +260,56 @@ window.__ModuleLoader__.load({
             button(`${t('previewSome')} (${picks.length})`, () => review('selected'), !!busy || !picks.length, 'cb-primary', 'eye'))));
     }
 
+    function ProjectRules({ t, state, patch, run }) {
+      const { workspaceList, workspaceFile, projectText, projectPreview, busy } = state;
+      if (!workspaceList) return h('div', { className: 'cb-empty' }, icon('file', 38),
+        h('p', null, t('projectEditorHelp')),
+        button(t('workspaceScan'), () => run('workspaceList'), !!busy, 'cb-primary', 'refresh'));
+      const selectedId = workspaceFile?.workspace.id;
+      const selected = workspaceList.find(workspace => workspace.id === selectedId);
+      const preview = projectPreview;
+      function beginPreview() {
+        run('workspacePreview', { workspaceId: selectedId, workspaceVersion: workspaceFile.workspaceVersion,
+          version: workspaceFile.version, content: projectText });
+      }
+      function confirm() {
+        run('workspaceConfirm', { workspaceId: selectedId, workspaceVersion: preview.workspaceVersion,
+          version: preview.version, content: preview.content, proof: preview.proof });
+      }
+      return h(React.Fragment, null,
+        h('div', { className: 'cb-bar' },
+          h('div', { className: 'cb-counts' }, h('strong', null, t('projectFile')),
+            selected && h('span', null, selected.title)),
+          button(t('workspaceReload'), () => run('workspaceList'), !!busy, '', 'refresh')),
+        !workspaceList.length ? h('p', { className: 'cb-blank' }, t('workspaceEmpty')) :
+          h('div', { className: 'cb-sheet cb-workspace-list', role: 'list', 'aria-label': t('projectFile') },
+            workspaceList.map(workspace => h('div', { key: workspace.id, className: 'cb-workspace-item',
+              'data-selected': workspace.id === selectedId },
+              h('span', { className: 'cb-project-info' }, h('strong', null, workspace.title), h('code', null, workspace.path)),
+              h('span', { className: `cb-stat ${workspace.status === 'ok' ? 'cb-synced' : 'cb-invalid'}` },
+                t(workspace.status === 'ok' ? 'synced' : 'workspaceMissing')),
+              button(t('selectWorkspace'), () => run('workspaceRead', { id: workspace.id }),
+                !!busy || workspace.status !== 'ok', workspace.id === selectedId ? 'cb-primary' : '')))),
+        workspaceFile && h('div', { className: 'cb-project-editor' },
+          h('div', { className: 'cb-meta cb-source' }, h('code', null, workspaceFile.file.path),
+            h('span', null, workspaceFile.file.exists ? t('modified', { time: stamp(workspaceFile.file.modified) }) : t('projectCreate'))),
+          !preview ? h(React.Fragment, null,
+            h('textarea', { className: 'cb-editor', 'aria-label': t('projectFile'), value: projectText,
+              disabled: !!busy, onChange: event => patch({ projectText: event.target.value }) }),
+            h('div', { className: 'cb-foot' }, h('p', null, t('projectEditorHelp')),
+              button(t('projectPreview'), beginPreview, !!busy, 'cb-primary', 'eye'))) :
+            h(React.Fragment, null,
+              h('div', { className: 'cb-preview-pair' },
+                h('div', null, h('strong', null, t('projectCurrent')),
+                  h('pre', null, workspaceFile.content || t('projectEmpty'))),
+                h('div', null, h('strong', null, t('projectPlanned')),
+                  h('pre', null, preview.content || t('projectEmpty')))),
+              h('div', { className: 'cb-foot' }, h('p', null, t('unmodified')),
+                h('div', { className: 'cb-actions' },
+                  button(t('projectCancel'), () => patch({ projectPreview: null }), !!busy),
+                  button(t('projectConfirm'), confirm, !!busy, 'cb-primary', 'check'))))));
+    }
+
     function Feedback({ t, state }) {
       const { busy, error, notice, scan } = state;
       if (busy) return h('div', { role: 'status', className: 'cb-progress' },
@@ -237,9 +319,11 @@ window.__ModuleLoader__.load({
       if (!notice) return null;
       const partial = notice === 'register' && (scan.failed || scan.skipped);
       return h('div', { role: 'status', className: `cb-notice ${partial ? 'cb-warn' : 'cb-synced'}` },
-        icon(partial ? 'alert' : 'check'), h('span', null, notice === 'confirm' ? t('success') :
-          [t('registered', { count: scan.added }), scan.failed && t('failed', { count: scan.failed }),
-            scan.skipped && t('skipped', { count: scan.skipped })].filter(Boolean).join(' ')));
+        icon(partial ? 'alert' : 'check'), h('span', null,
+          notice === 'confirm' ? t('success') : notice === 'workspaceConfirm' ? t('projectSaved') :
+          notice === 'ignoreInvalid' ? t('ignoreSaved') : notice === 'restoreIgnored' ? t('restoreSaved') :
+            [t('registered', { count: scan.added }), scan.failed && t('failed', { count: scan.failed }),
+              scan.skipped && t('skipped', { count: scan.skipped })].filter(Boolean).join(' ')));
     }
 
     const css = `
@@ -298,7 +382,7 @@ window.__ModuleLoader__.load({
       background:var(--dsw-alias-bg-base); overscroll-behavior:contain; user-select:text; }
     .cb8df .cb-head { position:sticky; top:0; z-index:1; background:var(--dsw-alias-bg-layer-1);
       color:var(--dsw-alias-label-secondary); border-bottom:1px solid var(--dsw-alias-border-l2); font-size:13px; }
-    .cb8df .cb-project { display:grid; grid-template-columns:17px minmax(0,1fr) auto; gap:12px; align-items:center;
+    .cb8df .cb-project { display:grid; grid-template-columns:17px minmax(0,1fr) auto auto; gap:12px; align-items:center;
       padding:12px 16px; min-height:44px; }
     .cb8df .cb-project.cb-head { padding-block:9px; min-height:40px; }
     .cb8df .cb-project:not(:last-child) { border-bottom:1px solid var(--dsw-alias-border-l1); }
@@ -310,6 +394,21 @@ window.__ModuleLoader__.load({
     .cb8df input[type=checkbox] { width:15px; height:15px; margin:0; accent-color:var(--dsw-alias-brand-primary); flex:none; }
     .cb8df :is(input:enabled,[data-pick=true],label.cb-line,.cb-filter) { cursor:pointer; }
     .cb8df .cb-project[data-checked=true] { background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent); }
+    .cb8df .cb-project button { font-size:12px; min-height:30px; padding:0 9px; }
+    .cb8df .cb-ignored { color:var(--dsw-alias-label-secondary); }
+    .cb8df .cb-ignored-row { background:color-mix(in srgb,var(--dsw-alias-label-secondary) 4%,transparent); }
+    .cb8df .cb-ignored-empty { padding:12px; }
+    .cb8df .cb-workspace-list { flex:none; max-height:32vh; min-height:80px; }
+    .cb8df .cb-workspace-item { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center;
+      padding:10px 14px; border-bottom:1px solid var(--dsw-alias-border-l1); }
+    .cb8df .cb-workspace-item:last-child { border-bottom:0; }
+    .cb8df .cb-workspace-item[data-selected=true] { background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent); }
+    .cb8df .cb-project-editor { display:flex; flex:1; min-height:220px; flex-direction:column; gap:8px; }
+    .cb8df .cb-editor { flex:1; min-height:160px; width:100%; resize:vertical; padding:12px; border:1px solid var(--dsw-alias-border-l2);
+      border-radius:10px; color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-base); font:13px/1.5 ui-monospace,Consolas,monospace; }
+    .cb8df .cb-preview-pair { display:grid; flex:1; min-height:160px; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .cb8df .cb-preview-pair > div { min-width:0; overflow:auto; padding:12px; border:1px solid var(--dsw-alias-border-l2); border-radius:10px; }
+    .cb8df .cb-preview-pair pre { margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.5 ui-monospace,Consolas,monospace; }
     .cb8df .cb-blank { text-align:center; padding:44px 16px; }
     .cb8df .cb-foot { margin-top:4px; gap:12px; }
     .cb8df .cb-foot p { flex:1 1 200px; }
@@ -358,6 +457,9 @@ window.__ModuleLoader__.load({
       .cb8df .cb-counts { gap:6px 11px; }
       .cb8df .cb-pane { gap:10px; padding-top:14px; }
       .cb8df .cb-project { padding-inline:10px; gap:8px; }
+      .cb8df .cb-workspace-item { grid-template-columns:minmax(0,1fr) auto; padding-inline:10px; gap:8px; }
+      .cb8df .cb-workspace-item .cb-stat { display:none; }
+      .cb8df .cb-preview-pair { grid-template-columns:1fr; }
       .cb8df .cb-file { padding:8px; }
       .cb8df .cb-source { flex-direction:column; align-items:flex-start; }
       .cb8df .cb-foot p { flex-basis:100%; }
@@ -374,13 +476,14 @@ window.__ModuleLoader__.load({
         installEdit(ctx);
         installQuota(ctx);
         installDelete(ctx);
+        installBatchDelete(ctx);
         const lifetime = new AbortController();
         ctx.effect(() => () => lifetime.abort());
 
-        // This run's manual snapshots survive panel navigation, not a reload or uninstall.
-        // The registry and AGENTS.md remain the only durable state.
+        // Panel selections survive navigation only; workspace rules and ignored paths persist on disk.
         let state = { tab: 'work', scan: null, selected: [], diff: null, picks: [], changesOnly: false,
-          preview: null, busy: null, notice: null, error: null };
+          preview: null, workspaceList: null, workspaceFile: null, projectText: '', projectPreview: null,
+          busy: null, notice: null, error: null };
         const listeners = new Set();
         const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
         const read = () => state;
@@ -398,8 +501,17 @@ window.__ModuleLoader__.load({
               return;
             }
             const value = response.value;
-            if (action === 'scan' || action === 'register') {
+            if (['scan', 'register', 'ignoreInvalid', 'restoreIgnored'].includes(action)) {
               patch({ scan: value, selected: [], notice: action === 'register' ? action : null });
+              if (action === 'ignoreInvalid' || action === 'restoreIgnored') patch({ notice: action });
+            } else if (action === 'workspaceList') {
+              patch({ workspaceList: value, workspaceFile: null, projectPreview: null, projectText: '' });
+            } else if (action === 'workspaceRead') {
+              patch({ workspaceFile: value, projectText: value.content, projectPreview: null });
+            } else if (action === 'workspacePreview') {
+              patch({ projectPreview: value });
+            } else if (action === 'workspaceConfirm') {
+              patch({ workspaceFile: value, projectText: value.content, projectPreview: null, notice: action });
             } else if (action === 'preview') {
               patch({ preview: { ...value, request: input, changesOnly: false } });
             } else {
@@ -418,28 +530,32 @@ window.__ModuleLoader__.load({
         function Page({ t }) {
           const view = React.useSyncExternalStore(subscribe, read);
           const tabs = React.useRef({});
+          const tabOrder = ['work', 'rules', 'projectRules'];
           function select(tab) {
             if (tab === view.tab || view.busy) return;
             patch({ tab, notice: null, error: null, preview: null });
             if (tab === 'rules' && !view.diff) run('compare');
+            if (tab === 'projectRules' && !view.workspaceList) run('workspaceList');
           }
           return h('section', { className: 'cb8df', 'aria-label': t('title') }, h('style', null, css),
             h('div', { className: 'cb-body' },
               h('header', { className: 'cb-top', 'data-window-drag': '' },
                 h('h1', null, t('title')), button(t('back'), leave, false, 'cb-back', 'back')),
               h('div', { role: 'tablist', className: 'cb-tabs', 'aria-label': t('nav') },
-                ['work', 'rules'].map(tab => h('button', { key: tab, id: `cb8df-tab-${tab}`, role: 'tab', type: 'button',
+                tabOrder.map(tab => h('button', { key: tab, id: `cb8df-tab-${tab}`, role: 'tab', type: 'button',
                   ref: el => { tabs.current[tab] = el; }, 'aria-controls': 'cb8df-content', 'aria-selected': tab === view.tab,
                   tabIndex: tab === view.tab ? 0 : -1, disabled: !!view.busy && tab !== view.tab,
                   onClick: () => select(tab), onKeyDown: e => {
                     if (view.busy || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
                     e.preventDefault();
-                    const other = e.key === 'Home' ? 'work' : e.key === 'End' ? 'rules' : tab === 'work' ? 'rules' : 'work';
-                    tabs.current[other].focus(); select(other);
+                    const index = tabOrder.indexOf(tab);
+                    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabOrder.length - 1
+                      : (index + (e.key === 'ArrowRight' ? 1 : -1) + tabOrder.length) % tabOrder.length;
+                    tabs.current[tabOrder[next]].focus(); select(tabOrder[next]);
                   } }, icon(tab === 'work' ? 'folder' : 'file'), t(tab)))),
               h('div', { id: 'cb8df-content', className: 'cb-pane', role: 'tabpanel', 'aria-labelledby': `cb8df-tab-${view.tab}` },
                 h(Feedback, { t, state: view }),
-                h(view.tab === 'work' ? Projects : Rules, { t, state: view, patch, run }))));
+                h(({ work: Projects, rules: Rules, projectRules: ProjectRules })[view.tab], { t, state: view, patch, run }))));
         }
 
         ctx.slots.inject('main', () => {

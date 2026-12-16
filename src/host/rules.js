@@ -211,3 +211,77 @@ export function createRules(sourceFile, targetFile) {
   }
   return { compare, preview, confirm };
 }
+
+export function createFileEditor(resolveTarget) {
+  const key = randomBytes(32);
+  let writing = false;
+
+  async function snapshot(id) {
+    const targetInfo = await resolveTarget(id);
+    const target = await readDocument(targetInfo.file);
+    const version = createHash('sha256').update(JSON.stringify([
+      id, targetInfo.workspaceVersion, targetInfo.file, target.view.modified, target.content,
+    ])).digest('hex');
+    return { ...targetInfo, target, version };
+  }
+
+  async function read(id) {
+    const { workspace, target, version, workspaceVersion } = await snapshot(id);
+    return { workspace, file: target.view, content: target.content, version, workspaceVersion };
+  }
+
+  async function preview(input) {
+    if (typeof input?.content !== 'string') throw new Error('badText');
+    if (input.content.includes('\0')) throw new Error('badText');
+    if (Buffer.byteLength(input.content) > 1024 * 1024) throw new Error('tooLarge');
+    const { target, version, workspaceVersion, file } = await snapshot(input.workspaceId);
+    if (input.workspaceVersion !== workspaceVersion || input.version !== version) throw new Error('changed');
+    const planned = document(file, input.content, { mode: target.view.exists ? target.mode : null });
+    const proof = createHmac('sha256', key).update(version).update(workspaceVersion).update(input.content).digest('hex');
+    return { workspaceId: input.workspaceId, file: target.view, planned: planned.view,
+      content: input.content, version, workspaceVersion, proof };
+  }
+
+  async function confirm(input, signal) {
+    if (writing) throw new Error('inProgress');
+    if (typeof input?.workspaceId !== 'string' || typeof input.workspaceVersion !== 'string' ||
+        typeof input.version !== 'string' || typeof input.proof !== 'string') throw new Error('badSelection');
+    writing = true;
+    try {
+      const { file, target, version, workspaceVersion } = await snapshot(input.workspaceId);
+      if (input.workspaceVersion !== workspaceVersion || input.version !== version) throw new Error('changed');
+      if (typeof input.content !== 'string' || input.content.includes('\0')) throw new Error('badText');
+      if (Buffer.byteLength(input.content) > 1024 * 1024) throw new Error('tooLarge');
+      const proof = createHmac('sha256', key).update(version).update(workspaceVersion).update(input.content).digest('hex');
+      if (input.proof !== proof) throw new Error('expired');
+      signal.throwIfAborted();
+      const tmp = `${file}.${randomUUID()}.tmp`;
+      const handle = await open(tmp, 'wx', target.view.exists ? target.mode & 0o777 : 0o600);
+      let staged = true;
+      try {
+        try {
+          await handle.writeFile(input.content, 'utf8');
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        const current = await snapshot(input.workspaceId);
+        if (current.version !== version || current.workspaceVersion !== workspaceVersion) throw new Error('changed');
+        signal.throwIfAborted();
+        if (target.view.exists) {
+          await rename(tmp, file);
+          staged = false;
+        } else {
+          await link(tmp, file);
+        }
+      } finally {
+        if (staged) await unlink(tmp);
+      }
+      return await read(input.workspaceId);
+    } finally {
+      writing = false;
+    }
+  }
+
+  return { read, preview, confirm };
+}
