@@ -477,6 +477,7 @@ window.__ModuleLoader__.load({
         installQuota(ctx);
         installDelete(ctx);
         installBatchDelete(ctx);
+        installModelGroups(ctx);
         const lifetime = new AbortController();
         ctx.effect(() => () => lifetime.abort());
 

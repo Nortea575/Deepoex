@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 const validId = /^[a-zA-Z0-9_-]{1,180}$/;
 const generation = /^session(?:\.v[1234])?\.jsonl(?:\.zstd)?$/;
+const idleTimeout = 30_000;
 function check(ok, code = 'deleteLayout') { if (!ok) throw new Error(code); }
 
 // Never follow a junction, symlink or hard link when selecting a deletion target.
@@ -83,14 +84,40 @@ async function createDeletePlan(ctx, input, signal) {
 export async function deleteSession(ctx, input, signal) {
   const plan = await createDeletePlan(ctx, input, signal);
   signal.throwIfAborted();
-  const live = ctx.get('sessions')?.get(plan.id) !== undefined;
+  const agents = ctx.get('agents');
+  const sessions = ctx.get('sessions');
+  const agent = agents?.get(plan.id);
+  const session = sessions?.get(plan.id);
+  if (agent !== undefined || session !== undefined) {
+    const timeout = AbortSignal.timeout(idleTimeout);
+    const waitSignal = AbortSignal.any([signal, timeout]);
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => reject(signal.aborted ? signal.reason : new Error('sessionBusy'));
+      waitSignal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      agent?.cancel({ kind: 'user' }, { keepInbox: true });
+      if (agent) await Promise.race([agent.whenIdle(), aborted]);
+      const seq = session?.seq;
+      if (session) await Promise.race([sessions.flush(session), aborted]);
+      signal.throwIfAborted();
+      check(!timeout.aborted, 'sessionBusy');
+      check(agents?.get(plan.id) === agent && agent?.status !== 'running' &&
+        sessions?.get(plan.id) === session && session?.seq === seq, 'sessionBusy');
+      // Cancellation may have appended closing events. Revalidate the same target.
+      plan.fingerprint = inspectFiles(plan).fingerprint;
+    } finally {
+      waitSignal.removeEventListener('abort', onAbort);
+    }
+  }
   const deleted = executeDelete(plan);
   for (const workspace of ctx.workspaceRegistry.list()) {
     if (workspace.sessionIds.includes(plan.id)) await workspace.detachSession(plan.id);
   }
   await ctx.workspaceRegistry.unarchiveSession(plan.id);
   await ctx.workspaceRegistry.unpinSession(plan.id);
-  return { deleted, live };
+  return { deleted, live: agent !== undefined || session !== undefined };
 }
 
 export function executeDelete(plan) {

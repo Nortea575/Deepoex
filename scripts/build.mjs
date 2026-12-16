@@ -12,16 +12,24 @@ assert.equal(patch[0].insert[0].name, manifest.name);
 
 // DSH loads one client factory; keep its React binding shared by all features.
 const base = await read('src/client/client.base.js');
-const parts = await Promise.all(['controls', 'edit', 'delete', 'batch-delete', 'quota'].map(
+// The grouping rules stay a plain ESM module for Node tests; the browser gets the
+// same declarations inside the single client factory, without any module syntax.
+const groups = (await read('src/client/model-groups.js')).replace(/^export\s+/gm, '');
+assert.equal(/^\s*(?:export|import)\s/m.test(groups), false, 'Grouping rules must be dependency-free declarations');
+const parts = await Promise.all(['controls', 'edit', 'delete', 'batch-delete', 'quota', 'model-groups'].map(
   name => read(`src/client/${name}.client.js`),
 ));
 const marker = '    /* features */';
 assert.equal(base.split(marker).length, 2, 'Expected a single feature insertion point');
-const client = base.replace(marker, () => parts.join('\n'));
+const client = base.replace(marker, () => [groups, ...parts].join('\n'));
 assert.ok(client.includes(`id: '${manifest.name}'`));
-for (const slot of ['sidebar.footer.action', 'conversation.chat.user-actions', 'sidebar.workspaces.session.menu.item', 'sidebar.panellist']) {
+for (const slot of ['sidebar.footer.action', 'conversation.chat.user-actions', 'sidebar.workspaces.session.menu.item', 'sidebar.panellist', 'conversation.input.model']) {
   assert.ok(client.includes(slot), `Missing slot: ${slot}`);
 }
+assert.ok(client.includes('installModelGroups(ctx)'), 'Model group installer is wired into apply');
+assert.ok(client.includes('priority: -1'), 'Composer model seat shadows the native one');
+assert.ok(!client.includes('conversation.input.model.label'), 'Native model child slots are not declared');
+assert.equal(/^\s*(?:export|import)\s/m.test(client), false, 'Client bundle must not contain ES module syntax');
 
 const files = ['package.json', ...manifest.files.flatMap(name =>
   name === 'locale/*.json' ? ['locale/en.json', 'locale/zh.json'] : [name],

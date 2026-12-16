@@ -2,17 +2,19 @@ function installDelete(ctx) {
   const ns = 'deepoex.delete';
   const zh = {
     deleted: '会话已删除。', unknown: '无法确认删除结果，请刷新会话列表核对后再操作。', action: '永久删除…', title: '永久删除此会话？', cancel: '取消', close: '关闭', next: '确认删除',
-    warning: '将立即永久删除所选会话的本机日志、索引和列表记录，无法撤销。共享附件、已有副本和其他会话不受影响。',
+    warning: '将永久删除所选会话的本机日志、索引和列表记录，无法撤销。运行中的会话会先停止当前操作并等待空闲；共享附件、已有副本和其他会话不受影响。',
     wait: '正在删除会话…', refreshFailed: '会话已删除，但列表刷新失败，请手动刷新。',
-    deletedLive: '日志已删除，但会话仍驻留在 Host 内存列表中；重启 Harness 后才会消失。',
+    deletedLive: '本机日志已删除。会话仍由 Host 持有，列表项可能保留到 Harness 重启。',
+    sessionBusy: '会话仍在收尾或刚有新活动，本次未删除。请稍后重试。',
     deleteLayout: '当前存储格式不支持删除。',
     failed: '删除失败，未能完成。', ownerOnly: '仅所有者可执行此操作。'
   };
   const en = {
     deleted: 'Session deleted.', unknown: 'Deletion status is unknown. Refresh the session list to check before trying again.', action: 'Delete permanently…', title: 'Permanently delete this session?', cancel: 'Cancel', close: 'Close', next: 'Confirm deletion',
-    warning: 'This immediately and permanently deletes the selected session’s local logs, indexes and list entries. Shared attachments, existing copies and other sessions are unaffected. This cannot be undone.',
+    warning: 'This permanently deletes the selected session’s local logs, indexes and list entries. A running session is stopped and allowed to become idle first. Shared attachments, existing copies and other sessions are unaffected. This cannot be undone.',
     wait: 'Deleting session…', refreshFailed: 'Session deleted, but the list could not refresh. Refresh it manually.',
-    deletedLive: 'The logs are deleted, but this session remains in the Host memory list until Harness restarts.',
+    deletedLive: 'Local logs were deleted. The Host still holds the session, so it may remain listed until Harness restarts.',
+    sessionBusy: 'The session is still settling or has new activity. Nothing was deleted; try again shortly.',
     deleteLayout: 'This storage format does not support deletion.',
     failed: 'The session could not be deleted.', ownerOnly: 'Only the owner can perform this action.'
   };

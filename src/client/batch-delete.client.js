@@ -4,8 +4,8 @@ function installBatchDelete(ctx) {
     action: '选择以批量删除', deselect: '取消选择', selected: '已选中', unnamed: '未命名',
     bar: '已选会话', remove: '删除…', clear: '取消选择',
     title: '批量永久删除会话？',
-    warning: '将按列表顺序逐条永久删除所选会话的本机日志、索引和列表记录，无法撤销。每条独立执行，部分失败不会回滚已删除的会话。',
-    live: '仍在运行的会话删除后，列表项可能保留到 Harness 重启。',
+    warning: '将按列表顺序逐条永久删除所选会话的本机日志、索引和列表记录，无法撤销。运行中的会话会先停止当前操作并等待空闲。每条独立执行，部分失败不会回滚已删除的会话。',
+    live: '如果 Host 仍持有会话，删除日志后它仍会占用内存，列表项可能保留到 Harness 重启。',
     layout: '非默认 JSONL 存储的会话会删除失败，并在结果中单独列出。',
     cancel: '取消', confirm: '确认删除',
     running: '正在删除', done: '批量删除完成',
@@ -14,14 +14,15 @@ function installBatchDelete(ctx) {
     refreshFailed: '会话列表刷新失败，请手动刷新。',
     close: '关闭',
     deleteLayout: '当前存储格式不支持删除。', ownerOnly: '仅所有者可执行此操作。',
+    sessionBusy: '会话仍在收尾或刚有新活动，本次未删除。',
     ioError: '读写本机文件失败。', failed: '删除失败。', unknown: '无法确认删除结果。'
   };
   const en = {
     action: 'Select for batch delete', deselect: 'Deselect', selected: 'Selected', unnamed: 'Untitled',
     bar: 'Selected', remove: 'Delete…', clear: 'Clear',
     title: 'Permanently delete selected sessions?',
-    warning: 'This permanently deletes the local logs, indexes and list entries of the selected sessions one by one, in list order. It cannot be undone. Each session is deleted independently; a partial failure does not roll back the sessions already deleted.',
-    live: 'A session that is still running may remain in the list until Harness restarts.',
+    warning: 'This permanently deletes the local logs, indexes and list entries of the selected sessions one by one, in list order. Running sessions are stopped and allowed to become idle first. It cannot be undone. Each session is deleted independently; a partial failure does not roll back the sessions already deleted.',
+    live: 'If the Host still holds a session after its logs are deleted, it may remain listed until Harness restarts.',
     layout: 'Sessions that do not use the default JSONL storage will fail and are listed separately in the result.',
     cancel: 'Cancel', confirm: 'Delete selected',
     running: 'Deleting', done: 'Batch deletion finished',
@@ -30,6 +31,7 @@ function installBatchDelete(ctx) {
     refreshFailed: 'The session list could not refresh. Refresh it manually.',
     close: 'Close',
     deleteLayout: 'This storage format does not support deletion.', ownerOnly: 'Only the owner can perform this action.',
+    sessionBusy: 'The session is still settling or has new activity. Nothing was deleted.',
     ioError: 'Reading or writing local files failed.', failed: 'The session could not be deleted.', unknown: 'Deletion status is unknown.'
   };
   ctx.effect(() => ctx.locale.register(ns, { zh, en }));

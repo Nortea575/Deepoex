@@ -58,6 +58,70 @@ test('confirmation deletes immediately, removing target logs and indexes while p
   assert.deepEqual(data.global.pinnedSessionIds, [other]);
   assert.deepEqual(data.tables.workspaces.a.sessionIds, [other]);
 });
+test('stops and waits for a live agent before deleting its files', async t => {
+  const { remove, ctx, rows } = fake(t);
+  let release;
+  const idle = new Promise(resolve => { release = resolve; });
+  let markWaiting;
+  const waiting = new Promise(resolve => { markWaiting = resolve; });
+  const events = [];
+  const agent = {
+    status: 'running',
+    cancel(cause, options) { events.push(['cancel', cause.kind, options.keepInbox]); },
+    whenIdle() { events.push('wait'); markWaiting(); return idle; },
+  };
+  ctx.agents = { get: value => value === id ? agent : undefined };
+  const session = { seq: 1 };
+  ctx.sessions = {
+    get: value => value === id ? session : undefined,
+    async flush(value) {
+      assert.equal(value, session);
+      assert.ok(existsSync(rows[0].location.path));
+      writeFileSync(rows[0].location.path, 'final log');
+    },
+  };
+  const pending = remove();
+  await waiting;
+  assert.deepEqual(events, [['cancel', 'user', true], 'wait']);
+  assert.ok(existsSync(rows[0].location.path));
+  agent.status = 'idle';
+  release();
+  assert.deepEqual(await pending, { deleted: id, live: true });
+  assert.ok(!existsSync(join(rows[0].location.path, '..')));
+});
+test('does not delete when a live session resumes work during the flush', async t => {
+  const { remove, ctx, rows } = fake(t);
+  const agent = { status: 'idle', cancel() {}, async whenIdle() {} };
+  const session = { seq: 1 };
+  ctx.agents = { get: () => agent };
+  ctx.sessions = { get: () => session, async flush() { session.seq++; } };
+  await assert.rejects(remove(), /sessionBusy/);
+  assert.ok(existsSync(rows[0].location.path));
+});
+test('does not delete if the request is aborted while waiting for idle', async t => {
+  const { ctx, rows } = fake(t);
+  const controller = new AbortController();
+  ctx.agents = { get: () => ({ cancel() {}, whenIdle() {
+    controller.abort(new Error('request aborted'));
+    return new Promise(() => {});
+  } }) };
+  await assert.rejects(deleteSession(ctx, { sessionId: id }, controller.signal), /request aborted/);
+  assert.ok(existsSync(rows[0].location.path));
+});
+test('keeps logs when the idle deadline expires', async t => {
+  const { ctx, remove, rows } = fake(t);
+  const deadline = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    assert.equal(ms, 30_000);
+    return deadline.signal;
+  });
+  ctx.agents = { get: () => ({ cancel() {}, whenIdle() {
+    deadline.abort();
+    return new Promise(() => {});
+  } }) };
+  await assert.rejects(remove(), /sessionBusy/);
+  assert.ok(existsSync(rows[0].location.path));
+});
 test('deletes associated sessions and scheduled tasks, while rejecting invalid ids and providers', async t => {
   const invalid = fake(t);
   await assert.rejects(invalid.remove('../x'), /deleteLayout/);
