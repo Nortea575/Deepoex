@@ -510,6 +510,8 @@ test('archived filter hides, shows, or isolates archived rows; archived styling 
   assert.equal(archivedRow.props['aria-description'], 'archivedLocked');
   assert.equal(byClass(archivedRow, 'dpx-wc-dot').length, 0, 'archived rows do not show pending or running dots');
   assert.equal(byClass(archivedRow, 'dpx-wc-pin').length, 0);
+  assert.equal(textOf(byClass(archivedRow, 'dpx-wc-archived-tag')[0]), 'archivedBadge');
+  assert.equal(byClass(tree, 'dpx-wc-session').find(row => textOf(row).includes('修复分类')).props['data-archived'], undefined);
   const archivedOpen = byClass(tree, 'dpx-wc-session-open').find(el => textOf(el).includes('已归档会话'));
   archivedOpen.props.onClick();
   assert.equal(h.calls.openSession.length, 0);
@@ -612,6 +614,69 @@ test('session rows render native status precedence, live labels, archived state,
   assert.equal(byClass(row('Archived'), 'dpx-wc-pin').length, 0);
   assert.equal(byClass(row('Running'), 'dpx-wc-pin').length, 1);
   assert.equal(byClass(row('Running'), 'dpx-wc-dot').length, 1);
+});
+
+test('collapsed categories and workspaces surface descendant status rollups until their sessions are visible', async () => {
+  const h = harness({
+    categories: sampleCategories, workspaces: sampleWorkspaces, sessions: sampleSessions,
+    sessionStatus: new Map([['s3', {
+      running: false, pendingInteraction: { kind: 'question' }, completionUnread: true, completionFailed: false,
+    }]]),
+  });
+  h.render();
+  await flush();
+  let tree = h.render();
+  const category = id => byClass(tree, 'dpx-wc-cat').find(section => section.props['data-category-id'] === id);
+  const items = node => byClass(node, 'dpx-wc-rollup-item').map(item => [item.props['data-state'], textOf(item)]);
+  let dev = category('dev');
+  let unclassified = category('__deepoex_unclassified__');
+  assert.equal(byClass(dev, 'dpx-wc-rollup-item').length, 0, 'visible running session needs no parent rollup');
+  assert.deepEqual(items(unclassified), [['warning', '1']]);
+  assert.equal(byClass(unclassified, 'dpx-wc-cat-head')[0].props['aria-expanded'], false);
+
+  // Collapse the active workspace: both its own row and the expanded category
+  // header now expose the hidden running state.
+  byClass(dev, 'dpx-wc-ws-toggle')[0].props.onClick();
+  tree = h.render();
+  dev = category('dev');
+  assert.deepEqual(items(byClass(dev, 'dpx-wc-ws-row')[0]), [['ongoing', '1']]);
+  assert.deepEqual(items(byClass(dev, 'dpx-wc-cat-head')[0]), [['ongoing', '1']]);
+  assert.equal(byClass(dev, 'dpx-wc-session').length, 0);
+
+  // Expanding the workspace exposes the session row directly and removes both
+  // redundant rollups.
+  byClass(dev, 'dpx-wc-ws-toggle')[0].props.onClick();
+  tree = h.render();
+  dev = category('dev');
+  assert.equal(byClass(dev, 'dpx-wc-rollup-item').length, 0);
+  assert.equal(byClass(dev, 'dpx-wc-session').length, 1);
+
+  // Collapsing the category still keeps the running count on its header.
+  byClass(dev, 'dpx-wc-cat-head')[0].props.onClick();
+  tree = h.render();
+  dev = category('dev');
+  assert.equal(byClass(dev, 'dpx-wc-cat-head')[0].props['aria-expanded'], false);
+  assert.deepEqual(items(byClass(dev, 'dpx-wc-cat-head')[0]), [['ongoing', '1']]);
+  assert.equal(byClass(dev, 'dpx-wc-session').length, 0);
+
+  // The collapsed Unclassified category already summarizes the pending
+  // session in its non-active workspace. Expanding it moves that summary to
+  // both the category header (because the workspace is still folded) and the
+  // workspace row itself.
+  byClass(category('__deepoex_unclassified__'), 'dpx-wc-cat-head')[0].props.onClick();
+  tree = h.render();
+  unclassified = category('__deepoex_unclassified__');
+  assert.deepEqual(items(byClass(unclassified, 'dpx-wc-cat-head')[0]), [['warning', '1']]);
+  assert.deepEqual(items(byClass(unclassified, 'dpx-wc-ws-row')[0]), [['warning', '1']]);
+  assert.equal(byClass(unclassified, 'dpx-wc-session').length, 0);
+
+  byClass(unclassified, 'dpx-wc-ws-toggle')[0].props.onClick();
+  tree = h.render();
+  unclassified = category('__deepoex_unclassified__');
+  assert.equal(byClass(unclassified, 'dpx-wc-rollup-item').length, 0);
+  const session = byClass(unclassified, 'dpx-wc-session')[0];
+  assert.equal(byClass(session, 'dpx-wc-dot')[0].props['data-state'], 'warning');
+  assert.equal(textOf(byClass(session, 'dpx-wc-session-meta')[0]), 'status.compact.answer');
 });
 
 test('search input filters categories and shows a no-match state', async () => {

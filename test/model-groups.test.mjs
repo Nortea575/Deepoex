@@ -351,9 +351,9 @@ test('buildGroupedProviders does not modify its input, even with a query', () =>
   assert.notEqual(fromFrozen[0], frozen[0]);
 });
 
-test('manifest targets version 1.6.2 and DSH 0.3.0-rc.3', () => {
+test('manifest targets version 1.6.3 and DSH 0.3.0-rc.3', () => {
   const manifest = JSON.parse(readFileSync(new URL('../bundle/package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.6.2');
+  assert.equal(manifest.version, '1.6.3');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.3');
   assert.deepEqual(manifest.files, [
     'index.js', 'rules.js', 'client.js', 'cordis.patch.yml', 'locale/*.json', 'icon.svg',

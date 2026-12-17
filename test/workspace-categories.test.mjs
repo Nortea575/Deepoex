@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCategorySections, relativeTimeLabel, sessionStatusModel, UNCLASSIFIED_SECTION } from '../src/client/workspace-categories.js';
+import {
+  aggregateSessionStatuses, buildCategorySections, relativeTimeLabel, sessionStatusModel, UNCLASSIFIED_SECTION,
+} from '../src/client/workspace-categories.js';
 
 const workspaces = [
   { workspaceId: 'w1', title: 'Alpha 项目', path: 'D:/work/alpha', sessionIds: ['s1', 's2', 's3'] },
@@ -208,4 +210,26 @@ test('compact relative time labels cover now, minutes, hours, and days', () => {
   assert.equal(relativeTimeLabel(now - 5 * 60_000, now, t), 'timeMin:5');
   assert.equal(relativeTimeLabel(now - 3 * 3_600_000, now, t), 'timeHour:3');
   assert.equal(relativeTimeLabel(now - 2 * 86_400_000, now, t), 'timeDay:2');
+});
+
+test('collapsed-descendant rollups count each non-archived primary status once in priority order', () => {
+  const base = { running: false, runningSubagentCount: 0, completed: false, failed: false };
+  const items = aggregateSessionStatuses([
+    { ...base, pendingKind: 'approval', running: true, completed: true },
+    { ...base, running: true },
+    { ...base, runningSubagentCount: 2 },
+    { ...base, running: true, completed: true },
+    { ...base, completed: true },
+    { ...base, completed: true, failed: true },
+    { ...base, archived: true, pendingKind: 'question' },
+    { ...base },
+  ]);
+  assert.deepEqual(items, [
+    { state: 'warning', count: 1 },
+    { state: 'ongoing', count: 3 },
+    { state: 'error', count: 1 },
+    { state: 'done', count: 1 },
+  ]);
+  assert.deepEqual(aggregateSessionStatuses([]), []);
+  assert.deepEqual(aggregateSessionStatuses([{ ...base, archived: true, running: true }]), []);
 });

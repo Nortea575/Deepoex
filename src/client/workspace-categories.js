@@ -174,6 +174,22 @@ export function sessionStatusModel(session) {
   };
 }
 
+/**
+ * Roll up the primary live state of non-archived descendants for a folded
+ * category or workspace. One session contributes to one bucket only.
+ */
+export function aggregateSessionStatuses(sessions = []) {
+  const counts = { warning: 0, ongoing: 0, error: 0, done: 0 };
+  for (const session of sessions) {
+    if (session.archived) continue;
+    const { primary } = sessionStatusModel(session);
+    if (Object.hasOwn(counts, primary.state)) counts[primary.state] += 1;
+  }
+  return Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([state, count]) => ({ state, count }));
+}
+
 /** Compact relative time used in a session row's trailing resting label. */
 export function relativeTimeLabel(updatedAt, now, t) {
   const minutes = Math.floor(Math.max(0, now - updatedAt) / 60_000);

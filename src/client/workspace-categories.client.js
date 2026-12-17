@@ -22,6 +22,8 @@ function installWorkspaceCategories(ctx, batchDelete) {
     deleteWorkspaceNote: '仅从 DSH 移除该工作区登记，不会删除目录和本地会话文件。',
     confirmRemove: '确认移除', batchSelect: '选择以批量删除', batchDeselect: '取消选择',
     archivedLocked: '已归档会话不能打开，请先取消归档。',
+    archivedBadge: '已归档', rollupWarning: '{n} 个会话等待用户输入', rollupOngoing: '{n} 个会话正在进行',
+    rollupError: '{n} 个会话执行失败且未读', rollupDone: '{n} 个会话有未读完成',
     badCategoryName: '分类名称不能为空，且不能超过 60 个字符。', categoryNameTaken: '已有同名分类。',
     badCategory: '分类已不存在，请刷新后重试。',
     badCategoryStore: '分类记录损坏，未做修改。请检查 DSH 用户目录。',
@@ -52,6 +54,8 @@ function installWorkspaceCategories(ctx, batchDelete) {
     deleteWorkspaceNote: 'Removes only the DSH workspace registration. Folders and local session files are not deleted.',
     confirmRemove: 'Remove', batchSelect: 'Select for batch deletion', batchDeselect: 'Deselect',
     archivedLocked: 'Archived sessions cannot be opened. Unarchive it first.',
+    archivedBadge: 'Archived', rollupWarning: '{n} sessions need your input', rollupOngoing: '{n} sessions are active',
+    rollupError: '{n} sessions failed unread', rollupDone: '{n} sessions have unread completions',
     badCategoryName: 'A category name must be 1 to 60 characters.', categoryNameTaken: 'A category with that name already exists.',
     badCategory: 'The category no longer exists. Try again.', badCategoryStore: 'The category record is invalid. Nothing was changed. Check the DSH home folder.',
     badWorkspace: 'The workspace no longer exists. Refresh the list.', ownerOnly: 'Only the DSH owner can use this feature.',
@@ -146,11 +150,21 @@ function installWorkspaceCategories(ctx, batchDelete) {
     .dpx-wc-session{display:flex;align-items:center;min-width:0;min-height:28px;padding-left:3px;border-radius:6px;color:var(--dsw-alias-label-secondary)}
     .dpx-wc-session[aria-selected=true]{background:var(--dsw-alias-interactive-bg-hover)}
     .dpx-wc-session[data-archived=true]{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary))}
+    .dpx-wc-session[data-archived=true] .dpx-wc-session-open{opacity:.58}
+    .dpx-wc-session[data-archived=true] .dpx-wc-session-title{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary))!important}
     .dpx-wc-session[data-archived=true] .dpx-wc-session-more{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary))}
     .dpx-wc-session-open{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;min-height:28px;padding:0 4px;border:0;border-radius:6px;background:transparent;color:inherit;font-size:var(--dpx-wc-text-sm);line-height:var(--dpx-wc-line);text-align:left;cursor:pointer}
     .dpx-wc-session-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .dpx-wc-session-meta{flex:0 0 auto;margin-left:4px;color:var(--dsw-alias-label-tertiary);font-size:var(--dpx-wc-text-xs);line-height:var(--dpx-wc-line-tight);white-space:nowrap;font-variant-numeric:tabular-nums}
     .dpx-wc-session-meta[data-state=warning]{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-warn-label));font-weight:500}
+    .dpx-wc-archived-tag{flex:0 0 auto;margin-left:4px;padding:0 4px;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 8%,transparent);color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary));font-size:var(--dpx-wc-text-xs);line-height:var(--dpx-wc-line-tight);font-weight:500;white-space:nowrap}
+    .dpx-wc-rollup{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:4px;white-space:nowrap}
+    .dpx-wc-rollup-item{display:inline-flex;align-items:center;gap:2px;color:var(--dsw-alias-label-secondary);font-size:var(--dpx-wc-text-xs);line-height:var(--dpx-wc-line-tight);font-variant-numeric:tabular-nums;font-weight:600}
+    .dpx-wc-rollup-dot{display:inline-block;flex:none;width:5px;height:5px;border-radius:50%;background:currentColor}
+    .dpx-wc-rollup-item[data-state=warning]{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-warn-label))}
+    .dpx-wc-rollup-item[data-state=ongoing]{color:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary))}
+    .dpx-wc-rollup-item[data-state=error]{color:var(--dsw-alias-state-error-primary)}
+    .dpx-wc-rollup-item[data-state=done]{color:var(--dsw-alias-state-success-primary)}
     .dpx-wc-dot{flex:0 0 auto;width:6px;height:6px;margin-left:3px;border-radius:50%;background:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary))}
     .dpx-wc-dot[data-state=warning]{background:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-warn-label))}
     .dpx-wc-dot[data-state=error]{background:var(--dsw-alias-state-error-primary)}
@@ -623,6 +637,19 @@ function installWorkspaceCategories(ctx, batchDelete) {
         resolvedMenuSectionId = (preferred || containing[0])?.id ?? null;
       }
 
+      const rollupKeys = { warning: 'rollupWarning', ongoing: 'rollupOngoing', error: 'rollupError', done: 'rollupDone' };
+      function renderRollup(items) {
+        if (items.length === 0) return null;
+        const text = item => t(rollupKeys[item.state], { n: item.count });
+        const labels = items.map(text);
+        return h('span', { className: 'dpx-wc-rollup', role: 'group', 'aria-label': labels.join('，') },
+          items.map(item => h('span', {
+            key: item.state, className: 'dpx-wc-rollup-item', 'data-state': item.state,
+            role: 'img', title: text(item), 'aria-label': text(item),
+          }, h('span', { className: 'dpx-wc-rollup-dot', 'aria-hidden': true }),
+          h('span', { 'aria-hidden': true }, String(item.count)))));
+      }
+
       function renderSession(session) {
         const selected = batchState.entries.some(entry => entry.id === session.id);
         const selectLabel = t(selected ? 'batchDeselect' : 'batchSelect');
@@ -657,6 +684,7 @@ function installWorkspaceCategories(ctx, batchDelete) {
         }, h('span', { className: 'dpx-wc-session-title' }, session.title),
         session.pinned && wcIcon('pin', 11, 'dpx-wc-pin')),
         meta && h('span', { className: 'dpx-wc-session-meta', 'data-state': meta.state, title: meta.text }, meta.text),
+        session.archived && h('span', { className: 'dpx-wc-archived-tag', title: t('archivedLocked') }, t('archivedBadge')),
         h('button', {
           type: 'button', className: 'dpx-wc-session-select', 'aria-pressed': selected,
           'aria-label': selectLabel, title: selectLabel,
@@ -672,6 +700,7 @@ function installWorkspaceCategories(ctx, batchDelete) {
         const workspace = row.workspace;
         const wsKey = section.id + ':' + workspace.workspaceId;
         const expanded = workspaceExpanded(wsKey, workspace.workspaceId);
+        const rollup = expanded ? [] : aggregateSessionStatuses(row.sessions);
         const menuOpen = !!wsMenu && wsMenu.workspaceId === workspace.workspaceId && resolvedMenuSectionId === section.id;
         const siblings = sectionWorkspaceOrder(section.id, workspaceItems, categories || []);
         const position = siblings.findIndex(candidate => candidate.workspaceId === workspace.workspaceId);
@@ -809,7 +838,8 @@ function installWorkspaceCategories(ctx, batchDelete) {
           h('span', { className: 'dpx-wc-grip', title: t('dragWorkspaceHint'), 'aria-hidden': true },
             wcIcon('grip', 12)),
           wcIcon('folder', 14),
-          h('span', { className: 'dpx-wc-ws-title' }, workspace.title)),
+          h('span', { className: 'dpx-wc-ws-title' }, workspace.title),
+          rollup.length > 0 && renderRollup(rollup)),
           h('div', { className: 'dpx-wc-ws-actions' },
             h('button', {
               type: 'button', className: 'dpx-wc-act', 'aria-label': t('categoriesFor'), title: t('categoriesFor'),
@@ -839,6 +869,10 @@ function installWorkspaceCategories(ctx, batchDelete) {
       else if (result.empty && query.trim()) list = h('div', { className: 'dpx-wc-empty' }, t('noMatches'));
       else list = h('div', { className: 'dpx-wc-sections', role: 'tree', 'aria-label': t('title') }, visibleSections.map(section => {
         const expanded = categoryExpanded(section.id);
+        const hasCollapsedWorkspace = section.workspaces.some(row =>
+          !workspaceExpanded(section.id + ':' + row.workspace.workspaceId, row.workspace.workspaceId));
+        const rollup = !expanded || hasCollapsedWorkspace
+          ? aggregateSessionStatuses(section.workspaces.flatMap(row => row.sessions)) : [];
         return h('section', {
           key: section.id, className: 'dpx-wc-cat', role: 'none',
           'data-category-id': section.id, 'data-unclassified': section.kind === 'unclassified' ? 'true' : undefined,
@@ -855,6 +889,7 @@ function installWorkspaceCategories(ctx, batchDelete) {
         },
         wcIcon('chevron', 12, 'dpx-wc-chevron' + (expanded ? ' open' : '')),
         h('span', { className: 'dpx-wc-cat-name', title: section.name }, section.name),
+        rollup.length > 0 && renderRollup(rollup),
         h('span', { className: 'dpx-wc-count' }, String(section.workspaces.length))),
         expanded && h('div', { className: 'dpx-wc-cat-children', role: 'group' },
           section.workspaces.map(row => renderWorkspaceRow(section, row))));
