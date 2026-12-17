@@ -249,4 +249,5 @@ function installBatchDelete(ctx) {
   for (const [name, order, Component] of slots) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: ns, order, locale: ns }, Component));
   }
+  return { toggle, subscribe, read };
 }

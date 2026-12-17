@@ -351,13 +351,13 @@ test('buildGroupedProviders does not modify its input, even with a query', () =>
   assert.notEqual(fromFrozen[0], frozen[0]);
 });
 
-test('manifest targets version 1.5.1 and DSH 0.3.0-rc.3', () => {
+test('manifest targets version 1.6.2 and DSH 0.3.0-rc.3', () => {
   const manifest = JSON.parse(readFileSync(new URL('../bundle/package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.5.1');
+  assert.equal(manifest.version, '1.6.2');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.3');
   assert.deepEqual(manifest.files, [
     'index.js', 'rules.js', 'client.js', 'cordis.patch.yml', 'locale/*.json', 'icon.svg',
-    'quota.host.js', 'delete.host.js', 'ignore-store.js',
+    'quota.host.js', 'delete.host.js', 'ignore-store.js', 'category-store.js',
   ]);
 });
 
@@ -376,7 +376,7 @@ test('built client loads and registers the composer seat without declaring child
     assert.equal(request, 'react');
     return React;
   });
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'connection', 'sessions', 'uiWorkspace']);
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'connection', 'sessions', 'uiWorkspace', 'workspaces', 'contextMenus']);
 
   function run(injectAvailable) {
     const calls = { register: [], inject: [], slotInject: [], locale: [] };
@@ -406,6 +406,12 @@ test('built client loads and registers the composer seat without declaring child
   assert.ok(unavailable.register.some(call => call.options.name === 'sidebar.footer.action'));
 
   const available = run(true);
+  const categorySeat = available.register.find(call => call.options.name === 'sidebar.workspaces');
+  assert.ok(categorySeat, 'workspace categories replace the sidebar workspace browser');
+  assert.equal(categorySeat.options.priority, -1);
+  assert.equal(categorySeat.options.locale, '@deepoex/desktop:bridge:workspace-categories');
+  assert.equal(Object.hasOwn(categorySeat.options, 'children'), false);
+  assert.equal(typeof categorySeat.component, 'function');
   const seats = available.register.filter(call => call.options.name === 'conversation.input.model');
   assert.equal(seats.length, 1);
   const [{ options, component }] = seats;

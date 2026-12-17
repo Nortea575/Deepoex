@@ -16,16 +16,21 @@ const base = await read('src/client/client.base.js');
 // same declarations inside the single client factory, without any module syntax.
 const groups = (await read('src/client/model-groups.js')).replace(/^export\s+/gm, '');
 assert.equal(/^\s*(?:export|import)\s/m.test(groups), false, 'Grouping rules must be dependency-free declarations');
+const categoryRules = (await read('src/client/workspace-categories.js')).replace(/^export\s+/gm, '');
+assert.equal(/^\s*(?:export|import)\s/m.test(categoryRules), false, 'Category rules must be dependency-free declarations');
 const parts = await Promise.all(['controls', 'edit', 'delete', 'batch-delete', 'quota', 'model-groups'].map(
   name => read(`src/client/${name}.client.js`),
 ));
+const categoryClient = await read('src/client/workspace-categories.client.js');
 const marker = '    /* features */';
 assert.equal(base.split(marker).length, 2, 'Expected a single feature insertion point');
-const client = base.replace(marker, () => [groups, ...parts].join('\n'));
+const client = base.replace(marker, () => [groups, categoryRules, ...parts, categoryClient].join('\n'));
 assert.ok(client.includes(`id: '${manifest.name}'`));
 for (const slot of ['sidebar.footer.action', 'conversation.chat.user-actions', 'sidebar.workspaces.session.menu.item', 'sidebar.panellist', 'conversation.input.model']) {
   assert.ok(client.includes(slot), `Missing slot: ${slot}`);
 }
+assert.ok(client.includes('installWorkspaceCategories(ctx, batchDelete)'), 'Workspace categories installer is wired into apply');
+assert.ok(client.includes("name: 'sidebar.workspaces'"), 'Workspace categories replace the sidebar workspace browser');
 assert.ok(client.includes('installModelGroups(ctx)'), 'Model group installer is wired into apply');
 assert.ok(client.includes('priority: -1'), 'Composer model seat shadows the native one');
 assert.ok(!client.includes('conversation.input.model.label'), 'Native model child slots are not declared');

@@ -469,14 +469,15 @@ window.__ModuleLoader__.load({
 
     /* features */
     return {
-      inject: ['slots', 'locale', 'layout', 'connection', 'sessions', 'uiWorkspace'],
+      inject: ['slots', 'locale', 'layout', 'connection', 'sessions', 'uiWorkspace', 'workspaces', 'contextMenus'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(panel, { zh, en }));
         const translate = ctx.locale.bind(panel);
         installEdit(ctx);
         installQuota(ctx);
         installDelete(ctx);
-        installBatchDelete(ctx);
+        const batchDelete = installBatchDelete(ctx);
+        installWorkspaceCategories(ctx, batchDelete);
         installModelGroups(ctx);
         const lifetime = new AbortController();
         ctx.effect(() => () => lifetime.abort());

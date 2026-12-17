@@ -1,6 +1,6 @@
 {
   "name": "@deepoex/desktop",
-  "version": "1.5.1",
+  "version": "1.6.2",
   "private": true,
   "description": "Deepoex",
   "type": "module",
@@ -21,7 +21,8 @@
     "icon.svg",
     "quota.host.js",
     "delete.host.js",
-    "ignore-store.js"
+    "ignore-store.js",
+    "category-store.js"
   ],
   "dsh": {
     "bundle": {

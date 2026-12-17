@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { createFileEditor, createRules } from './rules.js';
 import { createIgnoreStore } from './ignore-store.js';
+import { createCategoryStore } from './category-store.js';
 
 export const inject = ['connection', 'webServer', 'workspaceRegistry'];
 const channel = '/deepoex-v1';
@@ -111,6 +112,7 @@ export function apply(ctx) {
   const stateFile = path.join(codex, '.codex-global-state.json');
   const rules = createRules(path.join(codex, 'AGENTS.md'), path.join(dsh, 'AGENTS.md'));
   const ignoredStore = createIgnoreStore(path.join(dsh, 'deepoex-ignored-workspaces.json'), pathKey);
+  const categoryStore = createCategoryStore(path.join(dsh, 'deepoex-workspace-categories.json'));
   const projectEditor = createFileEditor(async id => {
     if (typeof id !== 'string' || !id || id.length > 256) throw new Error('badWorkspace');
     const workspace = ctx.workspaceRegistry.get(id);
@@ -162,6 +164,15 @@ export function apply(ctx) {
       case 'workspaceRead': return projectEditor.read(input?.id);
       case 'workspacePreview': return projectEditor.preview(input);
       case 'workspaceConfirm': return projectEditor.confirm(input, signal);
+      case 'categoriesRead': return categoryStore.list();
+      case 'categoryCreate': return categoryStore.create(input?.name);
+      case 'categoryRename': return categoryStore.rename(input?.id, input?.name);
+      case 'categoryDelete': return categoryStore.remove(input?.id);
+      case 'categoryMove': return categoryStore.move(input?.id, input?.direction);
+      case 'categoryToggle': {
+        if (!ctx.workspaceRegistry.get(input?.workspaceId)) throw new Error('badWorkspace');
+        return categoryStore.toggle(input?.id, input?.workspaceId);
+      }
       case 'compare': return rules.compare();
       case 'preview': return rules.preview(input);
       case 'confirm': return rules.confirm(input, signal);
