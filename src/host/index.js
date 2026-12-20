@@ -1,7 +1,9 @@
 import { readMagpieQuota } from './quota.host.js';
 import { deleteSession } from './delete.host.js';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createFileEditor, createRules } from './rules.js';
@@ -11,6 +13,28 @@ import { createCategoryStore } from './category-store.js';
 export const inject = ['connection', 'webServer', 'workspaceRegistry'];
 const channel = '/deepoex-v1';
 const windows = process.platform === 'win32';
+
+const dshInstallDir = process.env.DSH_INSTALL_DIR?.trim() || (process.versions.electron
+  ? path.join(process.resourcesPath, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh') : '');
+const dshManifest = dshInstallDir ? path.join(dshInstallDir, 'package.json') : '';
+
+function loadDshSchema() {
+  if (!dshManifest || !existsSync(dshManifest)) return;
+  try {
+    return createRequire(dshManifest)('@deepseek-ai/schemastery');
+  } catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') return;
+    throw error;
+  }
+}
+
+const z = loadDshSchema();
+const routeGroupSetting = z?.boolean().default(false);
+export const Config = z?.object && routeGroupSetting?.volatile ? z.object({
+  onlyReadMagpieRouteGroups: routeGroupSetting
+    .description('只读取 Magpie 路由组：开启后，聊天输入框模型菜单只列出模型 ID 以 group/ 开头的 Magpie 路由组；不修改供应商配置，也不会自动切换当前模型。')
+    .volatile(),
+}) : undefined;
 
 function home(variable, fallback) {
   const root = process.env[variable]?.trim() || fallback;

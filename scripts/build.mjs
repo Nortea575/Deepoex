@@ -31,7 +31,7 @@ for (const slot of ['sidebar.footer.action', 'conversation.chat.user-actions', '
 }
 assert.ok(client.includes('installWorkspaceCategories(ctx, batchDelete)'), 'Workspace categories installer is wired into apply');
 assert.ok(client.includes("name: 'sidebar.workspaces'"), 'Workspace categories replace the sidebar workspace browser');
-assert.ok(client.includes('installModelGroups(ctx)'), 'Model group installer is wired into apply');
+assert.ok(client.includes('installModelGroups(ctx, config)'), 'Model group installer is wired into apply');
 assert.ok(client.includes('priority: -1'), 'Composer model seat shadows the native one');
 assert.ok(!client.includes('conversation.input.model.label'), 'Native model child slots are not declared');
 assert.equal(/^\s*(?:export|import)\s/m.test(client), false, 'Client bundle must not contain ES module syntax');

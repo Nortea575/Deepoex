@@ -53,12 +53,13 @@ const readySnapshot = (groups, extra = {}) => ({
   current: null, routable: null, groups, failures: [], status: 'ready', pending: null, error: null, ...extra,
 });
 
-function seatHarness(groups, extra = {}) {
+function seatHarness(groups, extra = {}, config = undefined) {
   const fake = fakeHooks();
   const plugin = loadBuiltPlugin(fake.React);
   const snapshot = readySnapshot(groups, extra);
   const selectCalls = [];
   let registration;
+  const registrations = [];
   const directory = {
     store: { subscribe: () => noop, getSnapshot: () => snapshot },
     load: () => Promise.resolve(snapshot),
@@ -70,20 +71,25 @@ function seatHarness(groups, extra = {}) {
     slots: {
       inject: (_name, callback) => callback(),
       register: (options, component) => {
+        registrations.push({ options, component });
         if (options.name === 'conversation.input.model') registration = component;
         return noop;
       },
     },
     inject: (_deps, callback) => callback(ctx),
-    get: () => undefined,
+    get: name => name === 'configForms' ? {
+      whileServed: (_namespaces, register) => register(new Set(_namespaces)),
+    } : undefined,
     modelDirectories: { directoryFor: sessionId => { assert.equal(sessionId, 'session-1'); return directory; } },
     sessions: { subagentAddress: () => undefined },
     connection: {}, layout: {}, uiWorkspace: {},
   };
-  plugin.apply(ctx);
+  plugin.apply(ctx, config);
   assert.equal(typeof registration, 'function');
   return {
     selectCalls,
+    registrations,
+    fake,
     hydrate: fake.hydrate,
     render() {
       fake.beginRender();
@@ -121,6 +127,23 @@ const descendants = (element, predicate) => allElements(element).filter(predicat
 const vendorLabel = element => textOf(descendants(element, child => child.props.className === 'dpx-mg-model-name')[0]);
 const vendorCount = element => textOf(descendants(element, child => child.props.className === 'dpx-mg-vendor-count')[0]);
 const openSeat = seat => byClass(seat.render(), 'dpx-mg-trigger')[0].props.onClick();
+
+function configRef(initial = false) {
+  let value = initial;
+  const listeners = new Set();
+  return {
+    get: () => value,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next) {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    listenerCount: () => listeners.size,
+  };
+}
 
 const searchGroups = [
   {
@@ -369,4 +392,229 @@ test('a selection error stays beside the closed trigger and uses the inline aler
 
   seat.hydrate([false, 'root', '', null, false, null, null]);
   assert.equal(byClass(seat.render(), 'dpx-mg-trigger-error').length, 0);
+});
+
+const routeGroupModels = [
+  {
+    id: 'magpie', name: 'Magpie',
+    models: [
+      { id: 'group/deepseek-v4.1-flash-1214', name: 'Deepseek v4.1 flash 1214' },
+      { id: 'deepseek/v4', name: 'DeepSeek V4 Pro · OpenCode Go' },
+      { id: 'group/kimi', name: 'Kimi3.1 Pro' },
+    ],
+  },
+  {
+    id: 'magpie-responses', name: 'Magpie Responses',
+    models: [
+      { id: 'openai/gpt-5', name: 'GPT 5 Codex · ChatGPT' },
+      { id: 'group/gpt-6-luna', name: 'GPT 6-luna' },
+    ],
+  },
+  {
+    id: 'some-other', name: 'Other Provider',
+    models: [{ id: 'local/grouping-test', name: 'Grouping is not a route group · Other' }],
+  },
+];
+
+test('the plugin config defaults off and keeps the ordinary grouped model menu', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, () => {
+  const settings = configRef(false);
+  const seat = seatHarness(routeGroupModels, {}, { onlyReadMagpieRouteGroups: settings });
+  openSeat(seat);
+  const elements = seat.render();
+  assert.deepEqual(byClass(elements, 'dpx-mg-provider-head').map(textOf), ['Magpie', 'Magpie Responses', 'Other Provider']);
+  assert.ok(hasClass(elements, 'dpx-mg-vendor-entry').length > 0);
+  assert.equal(elements.some(element => element.props.className === 'dpx-mg-route-groups'), false);
+  assert.equal(elements.some(element => element.props.title === 'Deepseek v4.1 flash 1214 · group/deepseek-v4.1-flash-1214'), false);
+});
+
+test('only-read Magpie route groups lists just the three group/* choices and selects their original provider pair', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, async () => {
+  const settings = configRef(true);
+  const seat = seatHarness(routeGroupModels, {}, { onlyReadMagpieRouteGroups: settings });
+  openSeat(seat);
+  let elements = seat.render();
+  assert.deepEqual(byClass(elements, 'dpx-mg-provider-head').map(textOf), ['routeGroups']);
+  assert.equal(hasClass(elements, 'dpx-mg-vendor-entry').length, 0);
+  assert.equal(hasClass(elements, 'dpx-mg-route-groups').length, 1);
+  let rows = elements.filter(element => element.props.role === 'menuitemradio');
+  assert.deepEqual(rows.map(row => row.props.title), [
+    'Deepseek v4.1 flash 1214 · group/deepseek-v4.1-flash-1214',
+    'Kimi3.1 Pro · group/kimi',
+    'GPT 6-luna · group/gpt-6-luna',
+  ]);
+  assert.deepEqual(rows.map(row => textOf(row)), [
+    'Deepseek v4.1 flash 1214group/deepseek-v4.1-flash-1214',
+    'Kimi3.1 Progroup/kimi',
+    'GPT 6-lunagroup/gpt-6-luna',
+  ]);
+  assert.deepEqual(rows.map(row => row.props['aria-checked']), [false, false, false]);
+  assert.equal(elements.some(element => element.props.title === 'DeepSeek V4 Pro · OpenCode Go · deepseek/v4'), false);
+  assert.equal(elements.some(element => element.props.title === 'GPT 5 Codex · ChatGPT · openai/gpt-5'), false);
+  assert.equal(seat.selectCalls.length, 0, 'opening the filtered menu neither switches nor writes anything');
+
+  rows[2].props.onClick();
+  await tick();
+  assert.deepEqual(seat.selectCalls, [{ provider: 'magpie-responses', model: 'group/gpt-6-luna' }]);
+});
+
+test('switching the config in place re-renders between ordinary and route-group menus without losing the open list', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, () => {
+  const settings = configRef(false);
+  const seat = seatHarness(routeGroupModels, {}, { onlyReadMagpieRouteGroups: settings });
+  openSeat(seat);
+  let elements = seat.render();
+  assert.deepEqual(byClass(elements, 'dpx-mg-provider-head').map(textOf), ['Magpie', 'Magpie Responses', 'Other Provider']);
+  settings.set(true);
+  elements = seat.render();
+  assert.deepEqual(byClass(elements, 'dpx-mg-provider-head').map(textOf), ['routeGroups']);
+  assert.equal(elements.filter(element => element.props.role === 'menuitemradio').length, 3);
+  settings.set(false);
+  elements = seat.render();
+  assert.deepEqual(byClass(elements, 'dpx-mg-provider-head').map(textOf), ['Magpie', 'Magpie Responses', 'Other Provider']);
+  assert.equal(hasClass(elements, 'dpx-mg-vendor-entry').length > 0, true);
+});
+
+test('a current non-group model stays selected after enabling the mode; no silent switch and no fake checkmark', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, async () => {
+  const settings = configRef(true);
+  const seat = seatHarness(routeGroupModels, {
+    current: { provider: 'magpie', model: 'deepseek/v4' }, routable: true,
+  }, { onlyReadMagpieRouteGroups: settings });
+  openSeat(seat);
+  let elements = seat.render();
+  const [trigger] = byClass(elements, 'dpx-mg-trigger');
+  assert.equal(trigger.props.title, 'DeepSeek V4 Pro · OpenCode Go');
+  assert.equal(seat.selectCalls.length, 0);
+  assert.ok(elements.some(element => element.props.className === 'dpx-mg-cell'));
+
+  const [modelCell] = elements.filter(element => element.props.className === 'dpx-mg-cell');
+  modelCell.props.onClick();
+  elements = seat.render();
+  const rows = elements.filter(element => element.props.role === 'menuitemradio');
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map(row => row.props['aria-checked']), [false, false, false]);
+  assert.equal(seat.selectCalls.length, 0);
+  rows[0].props.onClick();
+  await tick();
+  assert.deepEqual(seat.selectCalls, [{ provider: 'magpie', model: 'group/deepseek-v4.1-flash-1214' }]);
+});
+
+test('route-group mode shows an explicit empty state when no group/* model exists', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, () => {
+  const seat = seatHarness(searchGroups, {}, { onlyReadMagpieRouteGroups: configRef(true) });
+  openSeat(seat);
+  const elements = seat.render();
+  assert.equal(byClass(elements, 'dpx-mg-provider-head').length, 0);
+  assert.equal(hasClass(elements, 'dpx-mg-model-name').length, 0);
+  assert.ok(elements.some(element => element.props.className === 'dpx-mg-empty' && textOf(element) === 'noModels'));
+});
+
+test('route-group search matches five group models by id subsequence and supports keyboard activation state', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, async () => {
+  const groups = [{
+    id: 'magpie', name: 'Magpie',
+    models: [
+      { id: 'group/alpha', name: 'Alpha' }, { id: 'group/beta', name: 'Beta' },
+      { id: 'group/gamma', name: 'Gamma' }, { id: 'group/delta', name: 'Delta' },
+      { id: 'group/epsilon', name: 'Epsilon' }, { id: 'plain/omega', name: 'Omega' },
+    ],
+  }];
+  const seat = seatHarness(groups, {}, { onlyReadMagpieRouteGroups: configRef(true) });
+  openSeat(seat);
+  let elements = seat.render();
+  assert.equal(elements.filter(element => element.props.role === 'menuitemradio').length, 5);
+  const [search] = elements.filter(element => element.props.role === 'searchbox');
+  assert.ok(search);
+  search.props.onChange({ target: { value: 'gama' } });
+  elements = seat.render();
+  assert.deepEqual(elements.filter(element => element.props.role === 'menuitemradio').map(row => row.props.title), ['Gamma · group/gamma']);
+  const [activeRow] = elements.filter(element => element.props.role === 'menuitemradio' && element.props['aria-checked'] === false);
+  assert.equal(activeRow.props.className.includes('dpx-mg-active'), true);
+  assert.equal(byClass(elements, 'dpx-mg-provider-head').map(textOf).join(), 'routeGroups');
+  activeRow.props.onClick();
+  await tick();
+  assert.deepEqual(seat.selectCalls, [{ provider: 'magpie', model: 'group/gamma' }]);
+});
+
+test('plugin page registers the Deepoex row configuration form and the bundle pointer to it', () => {
+  const seat = seatHarness(routeGroupModels);
+  const pluginsSlots = seat.registrations
+    .filter(entry => entry.options.name.startsWith('plugins.'))
+    .map(entry => ({ name: entry.options.name, key: entry.options.key, locale: entry.options.locale }));
+  assert.deepEqual(pluginsSlots, [
+    { name: 'plugins.row.config', key: '@deepoex/desktop#@deepoex/desktop:bridge', locale: '@deepoex/desktop:bridge:model-groups' },
+    { name: 'plugins.bundle.config', key: '@deepoex/desktop', locale: '@deepoex/desktop:bridge:model-groups' },
+  ]);
+  const setting = seat.registrations.find(entry => entry.options.name === 'plugins.row.config').component;
+  const t = key => key;
+  seat.fake.beginRender();
+  assert.equal(setting({ view: 'summary', form: undefined, t }), 'settingSummary');
+  seat.fake.beginRender();
+  const unavailable = setting({ view: 'page', form: undefined, t });
+  const controls = allElements(unavailable);
+  assert.equal(controls.find(element => element.props.role === 'switch').props.disabled, true);
+  assert.ok(controls.some(element => element.props.className === 'dpx-rg-config-status' && textOf(element) === 'settingUnavailable'));
+  const location = seat.registrations.find(entry => entry.options.name === 'plugins.bundle.config').component;
+  seat.fake.beginRender();
+  const pointer = allElements(location({ t }));
+  assert.ok(pointer.some(element => element.props.className === 'dpx-rg-config-hint' && textOf(element) === 'settingLocation'));
+  assert.equal(textOf(allElements(unavailable).find(element => element.props.className === 'dpx-rg-config-hint')), 'settingHint');
+});
+
+test('the config checkbox drafts a value and saves only through form.mutate with the route-group field op and revision', {
+  skip: existsSync(distClient) ? false : 'run npm run build first',
+}, async () => {
+  const seat = seatHarness(routeGroupModels, {}, { onlyReadMagpieRouteGroups: configRef(false) });
+  const setting = seat.registrations.find(entry => entry.options.name === 'plugins.row.config').component;
+  const t = key => key;
+  let state = { value: { onlyReadMagpieRouteGroups: false }, status: 'ready', writable: true, revision: 11 };
+  const mutations = [];
+  const form = {
+    get state() { return state; },
+    async mutate(ops, revision) {
+      mutations.push({ ops, revision });
+      state = { value: { onlyReadMagpieRouteGroups: ops[0].value }, status: 'ready', writable: true, revision: revision + 1 };
+      return true;
+    },
+  };
+  const renderSetting = () => {
+    seat.fake.beginRender();
+    return allElements(setting({ view: 'page', form, t }));
+  };
+  let elements = renderSetting();
+  let toggle = elements.find(element => element.props.role === 'switch');
+  let save = elements.find(element => element.props.className === 'dpx-rg-save');
+  assert.equal(toggle.props.checked, false);
+  assert.equal(toggle.props.disabled, false);
+  assert.equal(save.props.disabled, true);
+  assert.deepEqual(mutations, []);
+  assert.equal(elements.some(element => /已保存/.test(textOf(element))), false, 'displaying the setting does not write it');
+
+  toggle.props.onChange({ target: { checked: true } });
+  elements = renderSetting();
+  toggle = elements.find(element => element.props.role === 'switch');
+  save = elements.find(element => element.props.className === 'dpx-rg-save');
+  assert.equal(toggle.props.checked, true);
+  assert.equal(save.props.disabled, false);
+  assert.deepEqual(mutations, [], 'changing the checkbox is only a draft until Save is submitted');
+  assert.equal(byClass(elements, 'dpx-mg-menu').length, 0);
+
+  const formNode = elements.find(element => element.type === 'form' && element.props.className === 'dpx-rg-config');
+  await formNode.props.onSubmit({ preventDefault: noop });
+  assert.deepEqual(mutations, [{
+    ops: [{ op: 'set', path: ['onlyReadMagpieRouteGroups'], value: true }], revision: 11,
+  }]);
+  elements = renderSetting();
+  toggle = elements.find(element => element.props.role === 'switch');
+  save = elements.find(element => element.props.className === 'dpx-rg-save');
+  assert.equal(toggle.props.checked, true);
+  assert.equal(save.props.disabled, true);
+  assert.equal(elements.some(element => element.props.className === 'dpx-rg-config-error'), false);
 });

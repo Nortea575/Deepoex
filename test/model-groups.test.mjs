@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as modelGroups from '../src/client/model-groups.js';
 import {
-  MAGPIE_PROVIDERS, buildGroupedProviders, matchesModel, orderProviders, vendorOf,
+  MAGPIE_PROVIDERS, buildGroupedProviders, isMagpieRouteGroup, matchesModel, orderProviders, routeGroupChoices, vendorOf,
 } from '../src/client/model-groups.js';
 
 const repeat = (vendor, count) => Array.from({ length: count }, () => vendor);
@@ -351,9 +351,71 @@ test('buildGroupedProviders does not modify its input, even with a query', () =>
   assert.notEqual(fromFrozen[0], frozen[0]);
 });
 
-test('manifest targets version 1.6.3 and DSH 0.3.0-rc.3', () => {
+test('Magpie route-group membership is the model id group/ prefix, not a display name or provider id', () => {
+  assert.equal(isMagpieRouteGroup({ id: 'group/deepseek-v4.1-flash-1214', name: 'Deepseek v4.1 flash 1214' }), true);
+  assert.equal(isMagpieRouteGroup({ id: 'group/kimi', name: 'Kimi3.1 Pro' }), true);
+  assert.equal(isMagpieRouteGroup({ id: 'group/gpt-6-luna', name: 'GPT 6-luna' }), true);
+  assert.equal(isMagpieRouteGroup({ id: 'deepseek/v4', name: 'Grouped model · OpenCode Go' }), false);
+  assert.equal(isMagpieRouteGroup({ id: 'other/group/not-a-prefix', name: 'group/ in id' }), false);
+  assert.equal(isMagpieRouteGroup({ id: 123, name: 'group/not-string' }), false);
+  assert.equal(isMagpieRouteGroup(null), false);
+});
+
+test('route-group choices keep only group/* models with their real provider id and preserve catalog order and references', () => {
+  const groups = [
+    {
+      id: 'magpie', name: 'Magpie',
+      models: [
+        { id: 'group/deepseek-v4.1-flash-1214', name: 'Deepseek v4.1 flash 1214' },
+        { id: 'deepseek/v4', name: 'DeepSeek V4 Pro · OpenCode Go' },
+        { id: 'group/kimi', name: 'Kimi3.1 Pro' },
+      ],
+    },
+    {
+      id: 'magpie-responses', name: 'Magpie Responses',
+      models: [
+        { id: 'openai/gpt-5', name: 'GPT 5 Codex · ChatGPT' },
+        { id: 'group/gpt-6-luna', name: 'GPT 6-luna' },
+      ],
+    },
+    { id: 'magpie-anthropic', name: 'Magpie Anthropic', models: [{ id: 'claude/opus', name: 'Claude Opus · Go' }] },
+  ];
+  const copy = structuredClone(groups);
+  const choices = routeGroupChoices(groups);
+  assert.deepEqual(choices.map(choice => [choice.providerId, choice.model.id, choice.model.name]), [
+    ['magpie', 'group/deepseek-v4.1-flash-1214', 'Deepseek v4.1 flash 1214'],
+    ['magpie', 'group/kimi', 'Kimi3.1 Pro'],
+    ['magpie-responses', 'group/gpt-6-luna', 'GPT 6-luna'],
+  ]);
+  assert.equal(choices[0].model, groups[0].models[0]);
+  assert.equal(choices[2].model, groups[1].models[1]);
+  assert.deepEqual(groups, copy);
+  assert.deepEqual(routeGroupChoices([]), []);
+  assert.deepEqual(routeGroupChoices([{ id: 'magpie', name: 'Magpie', models: [{ id: 'deepseek/v4', name: 'Group loud · Go' }] }]), []);
+});
+
+test('route-group query uses the same case-insensitive ordered subsequence over full model name or id', () => {
+  const groups = [
+    {
+      id: 'magpie', name: 'Magpie',
+      models: [
+        { id: 'group/alpha', name: 'Alpha' },
+        { id: 'group/kimi', name: 'Kimi3.1 Pro' },
+        { id: 'group/gpt-6-luna', name: 'GPT 6-luna' },
+        { id: 'group/other', name: 'Kimi Pro' },
+        { id: 'plain/kimi', name: 'Kimi unbucketed · Go' },
+      ],
+    },
+  ];
+  assert.deepEqual(routeGroupChoices(groups, 'KIMI').map(choice => choice.model.id), ['group/kimi', 'group/other']);
+  assert.deepEqual(routeGroupChoices(groups, 'g6l').map(choice => choice.model.id), ['group/gpt-6-luna']);
+  assert.deepEqual(routeGroupChoices(groups, 'kmsi'), []);
+  assert.deepEqual(routeGroupChoices(groups, '').map(choice => choice.model.id), ['group/alpha', 'group/kimi', 'group/gpt-6-luna', 'group/other']);
+});
+
+test('manifest targets version 1.6.4 and DSH 0.3.0-rc.3', () => {
   const manifest = JSON.parse(readFileSync(new URL('../bundle/package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.6.3');
+  assert.equal(manifest.version, '1.6.4');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.3');
   assert.deepEqual(manifest.files, [
     'index.js', 'rules.js', 'client.js', 'cordis.patch.yml', 'locale/*.json', 'icon.svg',

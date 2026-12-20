@@ -1,4 +1,4 @@
-function installModelGroups(ctx) {
+function installModelGroups(ctx, config) {
   // Replaces only the composer's conversation.input.model seat. The model ids,
   // provider ids, routing and saved selection still come from the shared directory.
   const ns = panel + ':model-groups';
@@ -6,6 +6,12 @@ function installModelGroups(ctx) {
     fallback: '请选择模型', loading: '正在加载模型…', selectAria: '请选择模型',
     aria: '模型：{model}', ariaEffort: '模型：{model}，推理等级：{effort}',
     menuAria: '模型与推理等级', model: '模型', effort: '推理等级', account: 'DeepSeek 账号', other: '其他',
+    routeGroups: 'Magpie 路由组',
+    settingLabel: '只读取 Magpie 路由组',
+    settingSummary: '控制聊天输入框的模型菜单是否只列出 Magpie 路由组。',
+    settingHint: '开启后，聊天输入框模型菜单只列出模型 ID 以 group/ 开头的 Magpie 路由组，不修改供应商配置，也不会自动切换当前模型。只影响 Deepoex 接管的聊天输入框模型菜单。',
+    settingLocation: '在下方组件列表的 Deepoex 配置表单中，可以设置聊天输入框是否只读取 Magpie 路由组。',
+    settingSave: '保存', settingSaving: '正在保存…', settingFailed: '保存失败，请重试。', settingUnavailable: '此配置当前不可编辑。',
     providerDefault: 'Default', refreshing: '正在刷新模型列表…', failed: '模型操作失败：{message}',
     inUse: '当前会话已被占用，可能是其他正在运行的 DSH 导致的（如其他 dsh web、桌面端），请退出其他正在运行的 DSH 后重试。',
     reload: '重新加载', groupFailed: '{name} 加载失败：{message}', back: '返回',
@@ -16,6 +22,12 @@ function installModelGroups(ctx) {
     fallback: 'Select model', loading: 'Loading models…', selectAria: 'Select model',
     aria: 'Model: {model}', ariaEffort: 'Model: {model}, effort: {effort}',
     menuAria: 'Model and reasoning effort', model: 'Model', effort: 'Effort', account: 'DeepSeek Account', other: 'Other',
+    routeGroups: 'Magpie route groups',
+    settingLabel: 'Read only Magpie route groups',
+    settingSummary: 'Controls whether the composer model menu lists only Magpie route groups.',
+    settingHint: 'When enabled, the composer model menu lists only Magpie route groups whose model IDs start with group/. Provider settings are not changed and the current model is never switched automatically. Only the composer model menu replaced by Deepoex is affected.',
+    settingLocation: 'Open the Deepoex configuration form in the component list below to choose whether the composer reads only Magpie route groups.',
+    settingSave: 'Save', settingSaving: 'Saving…', settingFailed: 'Could not save the setting. Try again.', settingUnavailable: 'This setting is not currently editable.',
     providerDefault: 'Default', refreshing: 'Refreshing model list…', failed: 'Model operation failed: {message}',
     inUse: 'This session is already in use, possibly by another running DSH instance (such as dsh web or the desktop app). Quit other running DSH instances and try again.',
     reload: 'Reload', groupFailed: '{name} failed to load: {message}', back: 'Back',
@@ -81,9 +93,81 @@ function installModelGroups(ctx) {
     .dpx-mg-cell-label{flex:0 0 auto;white-space:nowrap}
     .dpx-mg-cell-value{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--dsw-alias-label-tertiary)}
     .dpx-mg-cell-chevron{display:block;flex:0 0 auto;color:var(--dsw-alias-label-tertiary)}
+    .dpx-rg-config{display:flex;flex-direction:column;gap:10px;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}
+    .dpx-rg-toggle{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+    .dpx-rg-toggle input{flex:none;width:16px;height:16px;margin:3px 0 0;accent-color:var(--dsw-alias-brand-primary)}
+    .dpx-rg-toggle input:disabled{cursor:default}
+    .dpx-rg-config-hint{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}
+    .dpx-rg-config-actions{display:flex;align-items:center;gap:10px}
+    .dpx-rg-save{gap:8px;height:32px;padding:0 14px;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}
+    .dpx-rg-save:disabled{opacity:.45;cursor:default}
+    .dpx-rg-save:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+    .dpx-rg-config-status{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px}
+    .dpx-rg-config-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:13px}
     @media (prefers-reduced-motion:reduce){.dpx-mg-chevron{transition:none}.dpx-mg-spinner{animation:none}}
   `;
   ctx.effect(() => ctx.locale.register(ns, { zh, en }));
+
+  // The DSH Config form owns this field. Its top-level volatile schema is
+  // synced to the browser as get/subscribe, so a toggle takes effect in place.
+  const routeGroupsSetting = config?.onlyReadMagpieRouteGroups;
+  const subscribeRouteGroupsOnly = routeGroupsSetting
+    ? listener => routeGroupsSetting.subscribe(listener)
+    : () => () => {};
+  const readRouteGroupsOnly = () => routeGroupsSetting?.get() === true;
+
+  function RouteGroupsSetting({ view, form, t }) {
+    const hintId = React.useId();
+    const [draft, setDraft] = React.useState();
+    const [saving, setSaving] = React.useState(false);
+    const [failed, setFailed] = React.useState(false);
+    if (view === 'summary') return t('settingSummary');
+    const accepted = form?.state.value?.onlyReadMagpieRouteGroups === true;
+    const writable = form?.state.status === 'ready' && form.state.writable === true;
+    async function save(event) {
+      event.preventDefault();
+      if (!writable || saving || !draft || draft.value === accepted) return;
+      setSaving(true);
+      setFailed(false);
+      try {
+        setFailed(!(await form.mutate([{
+          op: 'set', path: ['onlyReadMagpieRouteGroups'], value: draft.value,
+        }], draft.revision)));
+      } catch {
+        setFailed(true);
+      } finally {
+        setDraft(undefined);
+        setSaving(false);
+      }
+    }
+    const checked = draft?.value ?? accepted;
+    return h('form', { className: 'dpx-rg-config', onSubmit: save, 'aria-busy': saving || undefined },
+      h('style', null, css),
+      h('label', { className: 'dpx-rg-toggle' },
+        h('input', {
+          type: 'checkbox', role: 'switch', 'aria-describedby': hintId, checked,
+          disabled: !writable || saving,
+          onChange: event => {
+            setDraft({ value: event.target.checked, revision: form.state.revision });
+            setFailed(false);
+          },
+        }),
+        h('span', null, t('settingLabel'))),
+      h('p', { id: hintId, className: 'dpx-rg-config-hint' }, t('settingHint')),
+      h('div', { className: 'dpx-rg-config-actions' },
+        writable
+          ? h('button', {
+            type: 'submit', className: 'dpx-rg-save',
+            disabled: saving || !draft || draft.value === accepted,
+          }, saving ? t('settingSaving') : t('settingSave'))
+          : h('p', { className: 'dpx-rg-config-status', role: 'status' }, t('settingUnavailable')),
+        failed && h('p', { className: 'dpx-rg-config-error', role: 'alert' }, t('settingFailed'))));
+  }
+
+  function RouteGroupsSettingLocation({ t }) {
+    return h(React.Fragment, null, h('style', null, css),
+      h('p', { className: 'dpx-rg-config-hint' }, t('settingLocation')));
+  }
 
   function modelGroupsIcon(className, path, size, width) {
     return h('svg', { className, width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -102,6 +186,8 @@ function installModelGroups(ctx) {
     const subscribe = React.useCallback(fn => directory.store.subscribe(fn), [directory]);
     const read = React.useCallback(() => directory.store.getSnapshot(), [directory]);
     const state = React.useSyncExternalStore(subscribe, read, read);
+    const routeGroupsOnly = React.useSyncExternalStore(
+      subscribeRouteGroupsOnly, readRouteGroupsOnly, readRouteGroupsOnly);
 
     const [open, setOpen] = React.useState(false);
     const [pane, setPane] = React.useState('root');
@@ -125,12 +211,25 @@ function installModelGroups(ctx) {
     const menuId = baseId + '-menu';
     const listId = baseId + '-models';
 
+    React.useEffect(() => {
+      if (!routeGroupsOnly || pane !== 'vendor') return;
+      setSelectedVendor(null);
+      setHighlighted(null);
+      setQuery('');
+      setPane('model');
+    }, [routeGroupsOnly, pane]);
+
     const groups = state.groups;
-    const totalChoices = groups.reduce((sum, group) => sum + group.models.length, 0);
+    const routeChoices = routeGroupsOnly ? routeGroupChoices(groups, '') : [];
+    const totalChoices = routeGroupsOnly
+      ? routeChoices.length
+      : groups.reduce((sum, group) => sum + group.models.length, 0);
     const showSearch = totalChoices > 4;
     const effectiveQuery = showSearch ? query : '';
     const fullGrouped = buildGroupedProviders(groups, '');
     const filtered = buildGroupedProviders(groups, effectiveQuery);
+    const matchedRouteChoices = routeGroupsOnly ? routeGroupChoices(groups, effectiveQuery) : [];
+    const routeList = routeGroupsOnly && (pane === 'model' || pane === 'vendor');
 
     let currentChoice;
     if (state.current !== null) {
@@ -140,7 +239,7 @@ function installModelGroups(ctx) {
     }
 
     let vendorView = null;
-    if (pane === 'vendor' && selectedVendor !== null) {
+    if (!routeGroupsOnly && pane === 'vendor' && selectedVendor !== null) {
       const fullProvider = fullGrouped.find(provider => provider.id === selectedVendor.providerId);
       const fullBucket = fullProvider?.vendors.find(vendor => vendor.other === selectedVendor.other && vendor.id === selectedVendor.vendorId);
       const allModels = fullBucket === undefined ? [] : fullBucket.models;
@@ -168,11 +267,17 @@ function installModelGroups(ctx) {
     if (vendorView !== null) {
       for (const model of vendorView.models) vendorRows.push({ kind: 'model', provider: { id: vendorView.providerId }, model });
     }
-    const rows = pane === 'vendor' ? vendorRows : pane === 'model' ? groupRows : [];
+    const routeRows = matchedRouteChoices.map(choice => ({
+      kind: 'model', provider: { id: choice.providerId }, model: choice.model,
+    }));
+    const rows = routeList ? routeRows : pane === 'vendor' ? vendorRows : pane === 'model' ? groupRows : [];
 
     let defaultRowIndex = 0;
     if (state.current !== null) {
-      if (pane === 'model') {
+      if (routeList) {
+        const at = routeRows.findIndex(row => row.provider.id === state.current.provider && row.model.id === state.current.model);
+        if (at >= 0) defaultRowIndex = at;
+      } else if (pane === 'model') {
         const at = groupRows.findIndex(row => row.kind === 'vendor'
           ? row.provider.id === state.current.provider && row.vendor.models.some(model => model.id === state.current.model)
           : row.provider.id === state.current.provider && row.model.id === state.current.model);
@@ -564,6 +669,19 @@ function installModelGroups(ctx) {
       return h('div', { key: provider.id, role: 'group', 'aria-labelledby': headingId, className: 'dpx-mg-provider' }, children);
     });
 
+    let routeGroupNodes = [];
+    if (routeList && matchedRouteChoices.length > 0) {
+      const headingId = `${baseId}-route-groups`;
+      const children = [h('div', { key: 'heading', id: headingId, className: 'dpx-mg-provider-head' }, t('routeGroups'))];
+      for (let index = 0; index < matchedRouteChoices.length; index++) {
+        const choice = matchedRouteChoices[index];
+        children.push(renderModelRow(choice.providerId, choice.model, index));
+      }
+      routeGroupNodes = [h('div', {
+        key: 'route-groups', role: 'group', 'aria-labelledby': headingId, className: 'dpx-mg-provider dpx-mg-route-groups',
+      }, children)];
+    }
+
     const vendorNodes = [];
     if (vendorView !== null) {
       for (let index = 0; index < vendorRows.length; index++) {
@@ -634,7 +752,15 @@ function installModelGroups(ctx) {
       if (loadError !== null) body.push(loadError);
       if (selectionError !== null) body.push(selectionError);
       body.push(...failureNodes);
-      if (pane === 'model') {
+      if (routeList) {
+        body.push(h('div', {
+          key: 'models', id: listId, role: 'menu', 'aria-label': t('routeGroups'),
+          className: 'dpx-mg-groups', hidden: routeRows.length === 0,
+        }, routeGroupNodes));
+        if (state.status === 'ready' && routeRows.length === 0) {
+          body.push(h('div', { key: 'empty', className: 'dpx-mg-empty', role: 'status' }, t(totalChoices === 0 ? 'noModels' : 'noMatch')));
+        }
+      } else if (pane === 'model') {
         body.push(h('div', {
           key: 'models', id: listId, role: 'menu', 'aria-label': t('model'),
           className: 'dpx-mg-groups', hidden: groupRows.length === 0,
@@ -712,6 +838,15 @@ function installModelGroups(ctx) {
     if (!selectable(ctx.sessions.subagentAddress(props.sessionId))) return null;
     return h(ModelGroupsSeat, { ...props, key: props.sessionId });
   }
+
+  ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+    name: 'plugins.row.config', key: '@deepoex/desktop#' + panel, locale: ns,
+  }, RouteGroupsSetting));
+  const forms = ctx.get('configForms');
+  if (forms) ctx.effect(() => forms.whileServed([panel], () =>
+    ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+      name: 'plugins.bundle.config', key: '@deepoex/desktop', locale: ns,
+    }, RouteGroupsSettingLocation))));
 
   ctx.inject(['modelDirectories'], scope => {
     modelDirectories = scope.modelDirectories;

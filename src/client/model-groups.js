@@ -31,6 +31,32 @@ export function matchesModel(model, query) {
   return isSubsequence(model.name.toLowerCase(), needle) || isSubsequence(model.id.toLowerCase(), needle);
 }
 
+/** Magpie route groups are exposed as ordinary models whose id starts with "group/". */
+export const MAGPIE_ROUTE_GROUP_PREFIX = 'group/';
+
+/** Whether a catalog model is a Magpie route group entry (not a plain provider model). */
+export function isMagpieRouteGroup(model) {
+  return typeof model?.id === 'string' && model.id.startsWith(MAGPIE_ROUTE_GROUP_PREFIX);
+}
+
+/**
+ * Collect only route-group models for the read-only mode. Each choice keeps
+ * the original provider id so selection still uses the provider's own model
+ * and reasoning metadata. Query matching is the same ordered subsequence over
+ * the full model name or id as the regular menu; provider order follows the
+ * same account/official-first ordering as the ordinary provider list.
+ */
+export function routeGroupChoices(groups, query = '') {
+  const choices = [];
+  for (const provider of orderProviders(groups)) {
+    for (const model of provider.models ?? []) {
+      if (!isMagpieRouteGroup(model) || !matchesModel(model, query)) continue;
+      choices.push({ providerId: provider.id, model });
+    }
+  }
+  return choices;
+}
+
 /** Account and official providers lead; every other provider keeps its catalog order. */
 export function orderProviders(groups) {
   const rank = id => id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2;

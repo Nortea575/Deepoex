@@ -18,7 +18,7 @@ Deepoex 是一款非官方的 Windows 桌面插件。它读取 Codex 桌面端�
 
 适用于 **Windows · DeepSeek Harness Desktop `0.3.0-rc.3`**。插件依赖该版本的界面接口和会话存储格式。
 
-1. 从 [Releases](https://github.com/Nortea575/Deepoex/releases) 下载 `Deepoex-v1.6.3.zip`。如果还没有发布包，或下载的是 `Source code`，请按[源码构建步骤](#从源码构建)生成插件。
+1. 从 [Releases](https://github.com/Nortea575/Deepoex/releases) 下载 `Deepoex-v1.6.4.zip`。如果还没有发布包，或下载的是 `Source code`，请按[源码构建步骤](#从源码构建)生成插件。
 2. 将 ZIP 解压到准备长期保留的目录。打开该目录，应直接看到 `package.json`、`cordis.patch.yml` 和 `client.js`。
 3. 在 DSH 中打开 **插件 → 添加插件**，选择解压目录并启用 **Deepoex**。如提示重启，请按提示操作。
 4. 在左侧栏打开 **Deepoex → 工作区同步 → 扫描本机项目**。这一步只展示扫描结果，不会添加工作区。
@@ -31,7 +31,7 @@ Deepoex 是一款非官方的 Windows 桌面插件。它读取 Codex 桌面端�
 把 ZIP 和同版本的 `.zip.sha256` 文件放在同一目录，进入该目录后运行：
 
 ```powershell
-$zip = 'Deepoex-v1.6.3.zip'
+$zip = 'Deepoex-v1.6.4.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw) -split "\s+")[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw '校验失败，请重新下载' }
 'SHA-256 校验通过'
@@ -135,6 +135,15 @@ DSH 的归档和 Deepoex 的删除都不会卸载 Host 中的实时会话。若 
 分组列表的搜索按原模型全名或模型 ID 做不区分大小写的有序子序列匹配，只保留有命中的供应商入口并显示命中数量；点入后该搜索词继续用于这一组模型，清空搜索可显示该组全部模型。菜单支持方向键、Tab、Enter、Esc/Shift+Tab 返回上一层、点击外部关闭，以及推理等级（Effort）切换、加载重试和选择失败提示。
 
 二级分组只替换聊天输入框的模型选择器，仅改变显示方式。模型 ID、provider ID、路由、默认模型和会话记录不会改变；`/model` 弹窗与「设置 → 模型」页面仍使用 DSH 原生界面，也不兼容原生模型菜单的 label / options / pane 扩展位。
+
+### 只读取 Magpie 路由组
+
+在 DSH 的「插件 → 已安装插件 → Deepoex」页面，从下方组件列表点击 **配置 Deepoex**，在配置表单中启用配置项 **只读取 Magpie 路由组**（`onlyReadMagpieRouteGroups`）。该开关默认关闭，由 DSH 插件配置保存。
+
+- 关闭时，聊天输入框模型菜单保持上面的供应商后缀二级分组。
+- 开启后，聊天输入框模型菜单只列出 Magpie 路由组，即模型 ID 以 `group/` 开头的条目。菜单顶部显示 **Magpie 路由组**，每个条目显示路由组的模型名称和真实 ID；点击后使用该条目原本的 provider ID、模型 ID 和推理等级设置。没有命中路由组的 provider 不显示，也不出现“其他”或厂商后缀入口。匹配按模型 ID 前缀，不按显示名或名称中的 ` · ` 后缀。
+- 该开关只改 Deepoex 接管的聊天输入框模型选择器，不修改 DSH 的供应商配置、Magpie 路由组、模型 ID、路由、默认模型或会话记录，也不会自动切换当前模型的会话。当前选中的非路由组模型在开启后保持不变，用户主动选择某个路由组时才提交新选择。`/model` 弹窗、「设置 → 模型」页面和子代理模型菜单仍使用 DSH 原生菜单。
+- 没有 `group/` 模型时，菜单显示暂无可用模型，不会回退到完整供应商列表。候选超过四个时保留原有模型搜索，仅匹配路由组条目的名称或 ID。
 
 ## 数据与权限
 

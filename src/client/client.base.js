@@ -470,7 +470,7 @@ window.__ModuleLoader__.load({
     /* features */
     return {
       inject: ['slots', 'locale', 'layout', 'connection', 'sessions', 'uiWorkspace', 'workspaces', 'contextMenus'],
-      apply(ctx) {
+      apply(ctx, config) {
         ctx.effect(() => ctx.locale.register(panel, { zh, en }));
         const translate = ctx.locale.bind(panel);
         installEdit(ctx);
@@ -478,7 +478,7 @@ window.__ModuleLoader__.load({
         installDelete(ctx);
         const batchDelete = installBatchDelete(ctx);
         installWorkspaceCategories(ctx, batchDelete);
-        installModelGroups(ctx);
+        installModelGroups(ctx, config);
         const lifetime = new AbortController();
         ctx.effect(() => () => lifetime.abort());
 
